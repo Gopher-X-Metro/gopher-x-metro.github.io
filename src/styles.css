@@ -74,7 +74,8 @@ body {
 /* Sidebar */
 .sidebar {
   height: 90%;
-  width: 0px;
+  width: 290px;
+  transform: translateX(calc(-100% - 16px)); /* closed: parked off-screen, shadow included */
   position: fixed;
   z-index: 1;
   top: 10%;
@@ -82,7 +83,7 @@ body {
   background-color: #f9f9f9;
   overflow-x: clip;
   padding-top: 15px;
-  transition: width 0.5s;
+  transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1);
   overflow-y: scroll;
   scrollbar-color:  black; /* only works for firefox */
   scrollbar-width: thin;
@@ -104,7 +105,7 @@ body {
 
 /* The sidebar container when it's open */
 .sidebar.open {
-  width: 290px;
+  transform: none;
 }
 
 .sidebar-content {
@@ -620,7 +621,7 @@ body:not(.mobile) .alert-banner { top: calc(var(--header-h, 80px) + 64px); }
 
 /* Route menu */
 .sidebar { top: var(--header-h, 80px); height: calc(100% - var(--header-h, 80px)); background: #fff; box-shadow: 2px 0 12px rgba(0,0,0,.15); z-index: 1100; padding-top: 6px; font-family: Arial, sans-serif; }
-.sidebar.open { width: min(290px, 85vw); }
+.sidebar { width: min(290px, 85vw); }
 .sidebar-content { width: 100%; padding: 0 8px; }
 .sidebar-heading { font-size: 11px; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; color: #7a0019; margin: 12px 20px 4px; white-space: nowrap; }
 .sidebar-content button { width: 100%; font-family: inherit; font-size: 15px; padding: 9px 12px 9px 38px; border-radius: 8px; margin: 1px 0; color: #222; overflow: hidden; text-overflow: ellipsis; }
