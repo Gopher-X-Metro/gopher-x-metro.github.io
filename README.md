@@ -4,9 +4,9 @@ Our website includes maps of live-location **Gopher Buses along with Metro Buses
 Our motivation is to **increase the accessibility** of campus transportation for students. The primary goal is to include Metro Buses and Light Rails
 in a format visually similar to the [Gopher Trip Website](https://umn.rider.peaktransit.com/).
 
-A quick look at the live site on a phone. Click it for the full-quality video.
+A quick look at the live site on a phone. The full-quality version is in [media/demo.mp4](media/demo.mp4).
 
-[![Gopher X Metro on an iPhone: live buses, route picker, nearby stops and place search](media/demo.gif)](media/demo.mp4)
+[![Gopher X Metro on an iPhone: live buses, route picker, nearby stops and place search](media/demo.gif)](https://gopher-x-metro.github.io/)
 
 Our website allows for concurrent, live updating views of both Metro Transit and University of Minnesota transportation options.
 
