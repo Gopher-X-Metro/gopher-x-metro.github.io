@@ -4,7 +4,10 @@ Our website includes maps of live-location **Gopher Buses along with Metro Buses
 Our motivation is to **increase the accessibility** of campus transportation for students. The primary goal is to include Metro Buses and Light Rails
 in a format visually similar to the [Gopher Trip Website](https://umn.rider.peaktransit.com/).
 
-![]([https://raw.github.umn.edu/joh20327/Gopher-City-Bus/Develop/gophermetrowebsite.png?token=GHSAT0AAAAAAAAA2I62OSM5UBDQJ444OLAWZNLLNJA](https://raw.github.umn.edu/joh20327/Gopher-City-Bus/Develop/gophermetrowebsite.png?token=GHSAT0AAAAAAAAA2PHYLFBTOPZCD5HG634AZN4H7IQ))
+A quick look at the live site on a phone. Click it for the full-quality video.
+
+[![Gopher X Metro on an iPhone: live buses, route picker, nearby stops and place search](media/demo.gif)](media/demo.mp4)
+
 Our website allows for concurrent, live updating views of both Metro Transit and University of Minnesota transportation options.
 
 The University of Minnesota has included the [Transit Pass](https://pts.umn.edu/Transit/Transit-Passes/Universal-Transit-Pass "UMN Transit Pass") for students who pay the Transportation and Safety Fee (most students). 
