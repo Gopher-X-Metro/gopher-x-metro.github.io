@@ -94,17 +94,10 @@ namespace Alerts {
         return () => { listeners.delete(fn); };
     }
 
-    /** Runs with each message for the rider (alert set, cleared or firing) */
-    export function onNotice(fn: (message: string) => void) : () => void {
-        noticeListeners.add(fn);
-        return () => { noticeListeners.delete(fn); };
-    }
-
     /* Private */
 
     const watches = new Map<string, Watch>();
     const listeners = new Set<() => void>();
-    const noticeListeners = new Set<(message: string) => void>();
     let timer: ReturnType<typeof setInterval> | undefined;
 
     function key(stopId: string, tripId: string) { return stopId + "|" + tripId; }
@@ -112,7 +105,6 @@ namespace Alerts {
     function changed() { listeners.forEach(fn => fn()); }
 
     function notify(message: string) : string {
-        noticeListeners.forEach(fn => fn(message));
         toast(message);
         return message;
     }
@@ -211,7 +203,6 @@ namespace Alerts {
                 if ("Notification" in window && Notification.permission === "granted") new Notification("Gopher X Metro", { body: message, tag: k });
             } catch {}
             navigator.vibrate?.(300);
-            noticeListeners.forEach(fn => fn("🔔 " + message));
             showAlert(watch, minutes);
             watches.delete(k);
             any = true;
