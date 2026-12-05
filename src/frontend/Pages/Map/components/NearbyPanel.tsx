@@ -69,8 +69,7 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         RouteURL.getRoutes().has(routeId) ? RouteURL.removeRoute(routeId) : RouteURL.addRoute(routeId);
     const [position, setPosition] = useState<{ lat: number, lng: number } | null>(null);
     const container = useRef<HTMLDivElement>(null);
-    const [notice, setNotice] = useState("");
-    // Re-render when alerts change anywhere (this panel or a stop popup), and show their messages
+    // Re-render when alerts change anywhere (this panel or a stop popup)
     const [, setAlertsVersion] = useState(0);
     useEffect(() => Alerts.addListener(() => setAlertsVersion(v => v + 1)), []);
     // Delay estimates for scheduled (not yet tracked) departures, loaded after the departures show;
@@ -293,7 +292,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                         <button className="refresh" onClick={findNearby} title="Search again from your location">↻</button>
                     </div>
                     {NEARBY_MESSAGES[status] && <p className="muted">{NEARBY_MESSAGES[status]}</p>}
-                    {notice && <p className="notice" onClick={() => setNotice("")}>{notice}</p>}
                     <ul>{nearby.filter(stop => !isFavorite(stop.id)).map(renderStop)}</ul>
                     <p className="muted legend">📡 = live time from a tracked vehicle. 🏃 = leaves before you could walk there (dimmed if no live bus is tracking it). Tap 🔕 to get an alert 5 min before a bus leaves. Scheduled times may note a bus that usually runs late or leaves early, <a href="https://kennedyjohnson.github.io/metro-transit-delays/" target="_blank" rel="noreferrer">from its past runs</a>.</p>
                 </div>
