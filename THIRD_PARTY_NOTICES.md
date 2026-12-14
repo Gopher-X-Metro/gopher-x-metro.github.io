@@ -9,7 +9,7 @@ Gopher X Metro is MIT licensed (see [LICENSE.txt](LICENSE.txt)). It bundles or l
 | [maplibre-gl-leaflet](https://github.com/maplibre/maplibre-gl-leaflet) | [ISC](https://github.com/maplibre/maplibre-gl-leaflet/blob/main/LICENSE) | © MapLibre contributors (fork of leaflet-maplibre-gl by Mikolaj Kucharski) |
 | [Chakra UI](https://github.com/chakra-ui/chakra-ui) | [MIT](https://github.com/chakra-ui/chakra-ui/blob/main/LICENSE) | © 2019–2026 Segun Adebayo |
 | [React](https://github.com/facebook/react) | [MIT](https://github.com/facebook/react/blob/main/LICENSE) | © Meta Platforms, Inc. and affiliates |
-| [proj4js](https://github.com/proj4js/proj4js) | [MIT](https://github.com/proj4js/proj4js/blob/master/LICENSE) | © 2014–2024 proj4js contributors |
+| [proj4js](https://github.com/proj4js/proj4js) | [MIT](https://github.com/proj4js/proj4js/blob/master/LICENSE.md) | © 2014 Mike Adair, Richard Greenwood, Didier Richard, Stephen Irons, Olivier Terral and Calvin Metcalf |
 | [react-icons](https://github.com/react-icons/react-icons) | [MIT](https://github.com/react-icons/react-icons/blob/master/LICENSE) | © 2018 react-icons contributors (icons keep the licences of their sets) |
 | [gtfs-realtime-bindings](https://github.com/MobilityData/gtfs-realtime-bindings) | [Apache-2.0](https://github.com/MobilityData/gtfs-realtime-bindings/blob/master/LICENSE) | © Google Inc. and MobilityData |
 
