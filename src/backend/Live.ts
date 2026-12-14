@@ -2,7 +2,19 @@ import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import Realtime from "src/backend/Realtime.ts";
 import Peak from "src/backend/Peak.ts";
 import Itinerary from "src/backend/Itinerary.mjs";
-import { getCachedFeed, getCachedJSON } from "src/backend/Fetch.ts";
+import { fetchWithTimeout, getCachedFeed, getCachedJSON } from "src/backend/Fetch.ts";
+
+/** A stop list row is [stop_id, name, lat, lon]; anything else in the file is unusable */
+function isStopRow(row: any) : row is [string, string, number, number] {
+    return Array.isArray(row) && row.length >= 4
+        && typeof row[0] === "string" && typeof row[1] === "string"
+        && Number.isFinite(Number(row[2])) && Number.isFinite(Number(row[3]));
+}
+
+/** Peak Transit wraps its lists in an object; anything but a list of records means no data that call */
+function peakList(value: any) : any[] {
+    return Array.isArray(value) ? value.filter(item => item && typeof item === "object") : [];
+}
 
 /**
  * Rider helpers: nearby stops, departures, next stops of vehicles, and service alerts
@@ -58,9 +70,16 @@ namespace Live {
      */
     export async function getStops() : Promise<Array<[string, string, number, number]>> {
         if (!stops)
-            stops = fetch(process.env.PUBLIC_URL + "/gtfs/stops.json")
-                .then(response => response.ok ? response.json() : [])
-                .catch(() => []);
+            stops = fetchWithTimeout(process.env.PUBLIC_URL + "/gtfs/stops.json")
+                .then(response => response.ok ? response.json() : undefined)
+                // A missing or malformed stop file leaves the map without stops, not broken
+                .then(data => Array.isArray(data) ? data.filter(isStopRow) : [])
+                .catch(() => [])
+                .then(list => {
+                    // An empty list is never a real answer, so forget it and let the next call try again
+                    if (!list.length) stops = undefined;
+                    return list;
+                });
         return stops;
     }
 
@@ -113,7 +132,7 @@ namespace Live {
         const stopName = raw.stops?.[0]?.description ?? await getStopName(stopId) ?? "";
         const skips = await getCampusSkips().catch(() => []);
         return {
-            departures: (data.departures ?? []).map((d: any) => ({
+            departures: (data.departures ?? []).filter((d: any) => d && d.departure_time !== undefined).map((d: any) => ({
                 detour: skippedBy(skips, d.route_id, stopName),
                 tripId: String(d.trip_id),
                 routeId: d.route_id,
@@ -124,7 +143,7 @@ namespace Live {
                 description: d.description,
                 direction: d.direction_text,
             })),
-            alerts: (data.alerts ?? []).map((a: any) => a.alert_text).filter(Boolean),
+            alerts: (Array.isArray(data.alerts) ? data.alerts : []).map((a: any) => a?.alert_text).filter(Boolean),
         };
     }
 
@@ -202,6 +221,7 @@ namespace Live {
     export async function getAlerts(routeIds: Set<string>) : Promise<Alert[]> {
         const now = Date.now() / 1000;
         return ((await getCachedFeed("https://svc.metrotransit.org/mtgtfs/alerts.pb", 120000)) ?? [])
+            .filter(entity => entity && typeof entity === "object")
             // An alert without active periods is active for as long as it's in the feed
             .filter(entity => entity.alert && (!entity.alert.activePeriod?.length || entity.alert.activePeriod.some(p =>
                 // Times decode as Long objects, so an open-ended alert's end is a truthy Long of 0
@@ -224,8 +244,8 @@ namespace Live {
      */
     export async function getPeakArrivals(stopId: number, routeId: number) : Promise<number[]> {
         const etas = await getCachedJSON(PEAK_URL + "eta", 15000);
-        const eta = (etas?.stop ?? []).find((e: any) => Number(e.stopID) === stopId && Number(e.routeID) === routeId);
-        return [eta?.ETA1, eta?.ETA2].filter(time => time && time > Date.now() / 1000);
+        const eta = peakList(etas?.stop).find((e: any) => Number(e.stopID) === stopId && Number(e.routeID) === routeId);
+        return [eta?.ETA1, eta?.ETA2].filter(time => Number(time) > Date.now() / 1000).map(Number);
     }
 
     /**
@@ -243,14 +263,14 @@ namespace Live {
         const times: number[] = [];
         for (const peakId of peakIds) {
             let best: { id: number, meters: number } | undefined;
-            for (const rs of routeStops?.routeStops ?? []) {
+            for (const rs of peakList(routeStops?.routeStops)) {
                 const stop = stops.get(rs.stopID);
                 if (Number(rs.routeID) !== peakId || rs.disabled || !stop?.open) continue;
                 const meters = distance(lat, lng, stop.lat, stop.lng);
                 if (meters <= CAMPUS_STOP_METERS && (!best || meters < best.meters)) best = { id: rs.stopID, meters };
             }
             if (!best) continue;
-            const eta = (etas?.stop ?? []).find((e: any) => Number(e.stopID) === best!.id && Number(e.routeID) === peakId);
+            const eta = peakList(etas?.stop).find((e: any) => Number(e.stopID) === best!.id && Number(e.routeID) === peakId);
             // Past the window these are timetable guesses for a version of the route that isn't out yet
             for (const time of [eta?.ETA1, eta?.ETA2])
                 if (time && time > now - 30 && time < now + CAMPUS_ETA_WINDOW) times.push(Number(time));
@@ -264,7 +284,9 @@ namespace Live {
      * @returns the departures, soonest first
      */
     export async function withCampusTimes(data: any) : Promise<any[]> {
-        const departures: any[] = data?.departures ?? [];
+        const departures: any[] = Array.isArray(data?.departures)
+            ? data.departures.filter((d: any) => d && d.departure_time !== undefined)
+            : [];
         const place = data?.stops?.[0];
         const campus = [...new Set(departures.map(d => d.route_id as string))].filter(id => Peak.UNIVERSITY_ROUTES[id]);
         if (!place || !campus.length) return departures;
@@ -307,7 +329,7 @@ namespace Live {
      */
     export async function getPeakRouteStops(routeId: number) : Promise<Array<PeakStop & { id: number }>> {
         const [routeStops, stops] = await Promise.all([getCachedJSON(PEAK_URL + "routestop2", HOUR), getPeakStops()]);
-        return (routeStops?.routeStops ?? [])
+        return peakList(routeStops?.routeStops)
             .filter((rs: any) => rs.routeID === routeId && !rs.disabled && stops.get(rs.stopID)?.open)
             .map((rs: any) => ({ id: rs.stopID, ...stops.get(rs.stopID)! }));
     }
@@ -395,7 +417,8 @@ namespace Live {
         const since = (Math.floor(Date.now() / 86400000) - 30) * 86400;
         const data = await getCachedJSON(PEAK_URL.replace("&action=list", "") + `Fcm_notifications&action=since&agency_id=88&topic=alerts&created=${since}`, 300000);
         const now = Date.now() / 1000;
-        return (data?.fcm_notifications ?? [])
+        return peakList(data?.fcm_notifications)
+            .filter((n: any) => n && typeof n === "object")
             .map((n: any) : Alert => ({
                 id: "peak-" + n.id,
                 header: n.body ? `${n.title}: ${n.body}` : n.title,
@@ -432,6 +455,19 @@ namespace Live {
         // Like Metro Transit's feed, anything over an hour out reads as a clock time
         if (minutes <= 60) return minutes + " Min";
         return new Date(time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
+    /**
+     * How old the last successful live request is, in rider's words: "as of 2 min ago"
+     * @param since when the data arrived, epoch milliseconds
+     * @param now   current time, epoch milliseconds
+     */
+    export function asOfText(since: number, now = Date.now()) : string {
+        const minutes = Math.floor(Math.max(0, now - since) / 60000);
+        if (minutes < 1) return "as of just now";
+        if (minutes < 60) return `as of ${minutes} min ago`;
+        const hours = Math.floor(minutes / 60);
+        return `as of ${hours} hour${hours === 1 ? "" : "s"} ago`;
     }
 
     /**
@@ -561,8 +597,10 @@ namespace Live {
      */
     async function getPeakStops() : Promise<Map<number, PeakStop>> {
         const data = await getCachedJSON(PEAK_URL + "stop2", HOUR);
-        return new Map((data?.stop ?? []).map((stop: any) =>
-            [stop.stopID, { name: stop.longName, lat: Number(stop.lat), lng: Number(stop.lng), open: !stop.disabled && !stop.closed }]));
+        return new Map(peakList(data?.stop)
+            .filter((stop: any) => Number.isFinite(Number(stop?.stopID)) && Number.isFinite(Number(stop?.lat)) && Number.isFinite(Number(stop?.lng)))
+            .map((stop: any) =>
+                [stop.stopID, { name: String(stop.longName ?? ""), lat: Number(stop.lat), lng: Number(stop.lng), open: !stop.disabled && !stop.closed }]));
     }
 
     /**
@@ -571,7 +609,7 @@ namespace Live {
     async function getMetroPositions() : Promise<Map<string, { stopId?: string, stopped: boolean, label?: string, lat?: number, lng?: number }>> {
         const STOPPED_AT = GtfsRealtimeBindings.transit_realtime.VehiclePosition.VehicleStopStatus.STOPPED_AT;
         return new Map(((await getCachedFeed("https://svc.metrotransit.org/mtgtfs/vehiclepositions.pb", 15000)) ?? [])
-            .filter(entity => entity.vehicle?.trip?.tripId)
+            .filter(entity => entity?.vehicle?.trip?.tripId)
             .map(entity => [entity.vehicle!.trip!.tripId!, {
                 stopId: entity.vehicle?.stopId ?? undefined,
                 stopped: entity.vehicle?.currentStatus === STOPPED_AT,
@@ -586,7 +624,7 @@ namespace Live {
      */
     async function getMetroUpdates() : Promise<Map<string, GtfsRealtimeBindings.transit_realtime.TripUpdate.IStopTimeUpdate[]>> {
         return new Map(((await getCachedFeed("https://svc.metrotransit.org/mtgtfs/tripupdates.pb", 15000)) ?? [])
-            .filter(entity => entity.tripUpdate?.trip?.tripId)
+            .filter(entity => entity?.tripUpdate?.trip?.tripId)
             .map(entity => [entity.tripUpdate!.trip!.tripId!, entity.tripUpdate!.stopTimeUpdate ?? []]));
     }
 
@@ -595,8 +633,9 @@ namespace Live {
      */
     function getPatterns(routeId: string) : Promise<{ patterns: string[][], trips: Record<string, number> } | undefined> {
         if (!patterns.has(routeId))
-            patterns.set(routeId, fetch(process.env.PUBLIC_URL + "/gtfs/patterns/" + routeId + ".json")
+            patterns.set(routeId, fetchWithTimeout(process.env.PUBLIC_URL + "/gtfs/patterns/" + routeId + ".json")
                 .then(response => response.ok ? response.json() : undefined)
+                .then(data => data && Array.isArray(data.patterns) && data.trips && typeof data.trips === "object" ? data : undefined)
                 .catch(() => undefined));
         return patterns.get(routeId)!;
     }

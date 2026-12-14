@@ -1,4 +1,4 @@
-import { getCachedJSON } from "src/backend/Fetch.ts";
+import { fetchWithTimeout, getCachedJSON } from "src/backend/Fetch.ts";
 
 const HOUR = 60 * 60 * 1000;
 namespace Schedule {
@@ -9,7 +9,9 @@ namespace Schedule {
      * @returns a list of all the routes
      */
     export async function getRoutes() : Promise<Array<any>> {
-        return await getCachedJSON("https://svc.metrotransit.org/schedule/routes", HOUR);
+        const data = await getCachedJSON("https://svc.metrotransit.org/schedule/routes", HOUR);
+        // A failed or malformed answer is no routes, so the caller can tell it apart from a route that isn't there
+        return Array.isArray(data) ? data.filter(route => route && typeof route === "object") : [];
     }
     /**
      * Gets the specified route data of all routes
@@ -17,7 +19,7 @@ namespace Schedule {
      * @returns the route data
      */
     export async function getRoute(routeId: string) : Promise<any> {
-        return (await getRoutes())?.find(route => route.route_id === routeId);
+        return (await getRoutes()).find(route => route.route_id === routeId);
     }
     /**
      * Gets more specified details about the route
@@ -27,7 +29,8 @@ namespace Schedule {
     export async function getRouteDetails(routeId: string) : Promise<any> {
         const route = await getRoute(routeId);
         if (!route) return { schedules: [] };
-        return (await getCachedJSON("https://svc.metrotransit.org/schedule/routedetails/"+route.route_url_param, HOUR)) ?? { schedules: [] }
+        const data = await getCachedJSON("https://svc.metrotransit.org/schedule/routedetails/"+route.route_url_param, HOUR);
+        return data && Array.isArray(data.schedules) ? data : { schedules: [] };
     }
     /**
      * Gets the stop list for the route and schedule
@@ -36,7 +39,8 @@ namespace Schedule {
      * @returns             stop list for the route schedule
      */
     export async function getStopList(routeId: string, scheduleId: number) : Promise<Array<any>> {
-        return await getCachedJSON("https://svc.metrotransit.org/schedule/stoplist/"+routeId+"/"+scheduleId, HOUR)
+        const data = await getCachedJSON("https://svc.metrotransit.org/schedule/stoplist/"+routeId+"/"+scheduleId, HOUR);
+        return Array.isArray(data) ? data.filter(info => info && typeof info === "object") : [];
     }
 
     /**
@@ -55,7 +59,7 @@ namespace Schedule {
         // Campus-only Peak routes (126, FOOTBALL) have no Metro Transit timetable, so skip the request
         if (index && !index.includes(routeId)) return null;
         try {
-            const response = await fetch(process.env.PUBLIC_URL + "/gtfs/schedules/" + routeId + ".json");
+            const response = await fetchWithTimeout(process.env.PUBLIC_URL + "/gtfs/schedules/" + routeId + ".json");
             return response.ok && response.headers.get("content-type")?.includes("json") ? await response.json() : null;
         } catch {
             timetables.delete(routeId);
@@ -68,8 +72,9 @@ namespace Schedule {
      * which case each route's own file is tried as before
      */
     function getTimetableIndex() : Promise<string[] | undefined> {
-        scheduleIndex ??= fetch(process.env.PUBLIC_URL + "/gtfs/schedules/index.json")
+        scheduleIndex ??= fetchWithTimeout(process.env.PUBLIC_URL + "/gtfs/schedules/index.json")
             .then(response => response.ok ? response.json() : undefined)
+            .then(data => Array.isArray(data) ? data : undefined)
             .catch(() => undefined);
         return scheduleIndex;
     }

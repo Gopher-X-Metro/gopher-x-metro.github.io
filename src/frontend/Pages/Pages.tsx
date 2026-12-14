@@ -1,18 +1,13 @@
 import React, { useEffect, useState } from 'react';
 
 import Map from './Map/Map.tsx';
+import ErrorBoundary from '../ErrorBoundary.tsx';
+import NavBar from '../NavBar/NavBar.tsx';
 
 // Secondary pages load on first visit so the map's first paint isn't waiting on them
 const About = React.lazy(() => import('./About/About.tsx'));
 const Schedules = React.lazy(() => import('./Schedule/Schedules.tsx'));
 const Alerts = React.lazy(() => import('./Alerts/Alerts.tsx'));
-
-// A failed chunk load (flaky network, or a tab open across a redeploy) should not take the map down with it
-class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
-    state = { failed: false };
-    static getDerivedStateFromError() { return { failed: true }; }
-    render() { return this.state.failed ? null : this.props.children; }
-}
 
 export default function Pages( { isMobile } ) {
     // A reload keeps the page that was open
@@ -60,12 +55,27 @@ export default function Pages( { isMobile } ) {
 
     return (
         <>
-            <Map hidden={page!=="map"} setPage={setPage} isMobile={isMobile}/>
-            <PageErrorBoundary><React.Suspense fallback={null}>
-                {opened.includes("about") && <About hidden={page !== "about"} setPage={setPage}/>}
-                {opened.includes("schedules") && <Schedules hidden={page !== "schedules"} setPage={setPage} initialRouteId={scheduleRoute.current}/>}
-                {opened.includes("alerts") && <Alerts hidden={page !== "alerts"} setPage={setPage}/>}
-            </React.Suspense></PageErrorBoundary>
+            {/* A failed map keeps the header, so the other pages stay reachable */}
+            <ErrorBoundary label="The map" hidden={page !== "map"} chrome={<NavBar setPage={setPage} isMobile={isMobile}/>}>
+                <Map hidden={page!=="map"} setPage={setPage} isMobile={isMobile}/>
+            </ErrorBoundary>
+            <React.Suspense fallback={null}>
+                {opened.includes("about") && (
+                    <ErrorBoundary label="The About page" hidden={page !== "about"}>
+                        <About hidden={page !== "about"} setPage={setPage}/>
+                    </ErrorBoundary>
+                )}
+                {opened.includes("schedules") && (
+                    <ErrorBoundary label="The schedules page" hidden={page !== "schedules"}>
+                        <Schedules hidden={page !== "schedules"} setPage={setPage} initialRouteId={scheduleRoute.current}/>
+                    </ErrorBoundary>
+                )}
+                {opened.includes("alerts") && (
+                    <ErrorBoundary label="The alerts page" hidden={page !== "alerts"}>
+                        <Alerts hidden={page !== "alerts"} setPage={setPage}/>
+                    </ErrorBoundary>
+                )}
+            </React.Suspense>
         </>
     )
 }

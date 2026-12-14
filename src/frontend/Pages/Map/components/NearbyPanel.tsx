@@ -19,6 +19,10 @@ interface StopView {
     departures?: Live.Departure[];
     alerts?: string[];
     error?: boolean;
+    /** When these departures arrived, epoch milliseconds */
+    loadedAt?: number;
+    /** The last refresh failed, so these times are old */
+    stale?: boolean;
 }
 
 const DIRECTION_NAMES: Record<string, string> = { NB: "Northbound", SB: "Southbound", EB: "Eastbound", WB: "Westbound" };
@@ -133,17 +137,23 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
 
     /** Loads departures for a list of stops */
     const withDepartures = useCallback(async (stops: StopView[]) : Promise<StopView[]> => {
+        // The last times each stop showed, so a failed refresh can keep them, marked with their age
+        const previousStop = (id: string) => favoritesRef.current.find(f => f.id === id) ?? nearbyRef.current.find(s => s.id === id);
         const loaded = await Promise.all(stops.map(async stop => {
+            const previous = previousStop(stop.id);
             try {
                 // Campus-only stops aren't in Metro Transit's feed, so their times come from Peak
                 if (stop.id.startsWith("peak-")) {
                     const departures = await Live.getPeakStopDepartures(Number(stop.id.slice(5)), [...RouteURL.getRoutes()]);
-                    return { ...stop, departures: departures.slice(0, 4), alerts: [] };
+                    return { ...stop, departures: departures.slice(0, 4), alerts: [], loadedAt: Date.now(), stale: false };
                 }
                 const { departures, alerts } = await Live.getDepartures(stop.id);
-                return { ...stop, departures: departures.slice(0, 4), alerts };
+                return { ...stop, departures: departures.slice(0, 4), alerts, loadedAt: Date.now(), stale: false };
             } catch {
-                return { ...stop, error: true };
+                // Keep the last successful times and say how old they are; a rider can still plan around them
+                if (previous?.departures?.length)
+                    return { ...stop, departures: previous.departures, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: true };
+                return { ...stop, error: true, stale: false };
             }
         }));
         // Route colors for the chips
@@ -191,7 +201,14 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     useEffect(() => {
         if (!open) return;
         const refresh = async () => {
-            setFavorites(await withDepartures(loadFavorites()));
+            // Saved stops carry no times, so take back the ones already on screen for a failed refresh to fall back on
+            const saved = loadFavorites().map(favorite => {
+                const previous = favoritesRef.current.find(f => f.id === favorite.id);
+                return previous
+                    ? { ...favorite, departures: previous.departures, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: previous.stale }
+                    : favorite;
+            });
+            setFavorites(await withDepartures(saved));
             setNearby(current => current);
         };
         refresh();
@@ -363,8 +380,11 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                 </div>
                 {minutes !== undefined && <p className="walk">{minutes} min walk</p>}
                 {stops.map(stop => {
-                    const leave = leaveBy(stop, walk(stop));
+                    const stale = !!stop.stale;
+                    // A stale list can't say when to leave: its times may already have passed
+                    const leave = stale ? undefined : leaveBy(stop, walk(stop));
                     const late = (d: Live.Departure) => {
+                        if (stale) return false;
                         const walkToStop = walk(stop);
                         return walkToStop !== undefined && d.time * 1000 - now < walkToStop * 60000;
                     };
@@ -374,11 +394,14 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                             {leave && <p className="leave-by">{leave}</p>}
                             {stop.alerts?.map((alert, i) => <p key={i} className="stop-alert" onClick={e => e.currentTarget.classList.toggle("full")}>{alert}</p>)}
                             {stop.error && <p className="muted">Couldn't load departures.</p>}
-                            {stop.departures && stop.departures.length === 0 && <p className="muted">No departures soon.</p>}
+                            {stale && stop.loadedAt !== undefined && (
+                                <p className="muted stale-note">Couldn't refresh live times — {Live.asOfText(stop.loadedAt, now)}.</p>
+                            )}
+                            {stop.departures && stop.departures.length === 0 && !stale && !stop.error && <p className="muted">No departures soon.</p>}
                             <ul className="routes">
                                 {routeRows(stop).map(departures => {
                                     const d = departures[0];
-                                    const eta = destination ? etas[etaKey(stop.id, d)] : undefined;
+                                    const eta = destination && !stale ? etas[etaKey(stop.id, d)] : undefined;
                                     const estimate = d.actual ? undefined : estimates[stop.id + "|" + d.tripId];
                                     const on = shownRoutes.has(d.routeId);
                                     return (
@@ -392,10 +415,10 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                                                 {departures.slice(0, MAX_ROUTE_TIMES).map((departure, i) => (
                                                     <React.Fragment key={departure.tripId + departure.time}>
                                                         {i > 0 && <span className="sep" aria-hidden="true">·</span>}
-                                                        <span className={"time" + (departure.actual ? " live" : "") + (late(departure) ? " late" : "")}
-                                                              title={departure.actual ? "Live time from a tracked bus" : "Scheduled time"}>
-                                                            {departure.actual && <span className="sr-only">live </span>}
-                                                            {Live.departureText(departure.time, now).replace(" Min", " min")}
+                                                        <span className={"time" + (!stale && departure.actual ? " live" : "") + (late(departure) ? " late" : "") + (stale ? " stale" : "")}
+                                                              title={stale ? "Time from before the last refresh" : departure.actual ? "Live time from a tracked bus" : "Scheduled time"}>
+                                                            {!stale && departure.actual && <span className="sr-only">live </span>}
+                                                            {stale ? clockText(departure.time * 1000) : Live.departureText(departure.time, now).replace(" Min", " min")}
                                                         </span>
                                                     </React.Fragment>
                                                 ))}
@@ -505,6 +528,13 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
     actions.append(directions, share);
     root.appendChild(actions);
 
+    if (stop.stale && stop.loadedAt !== undefined) {
+        const note = document.createElement("p");
+        note.className = "stop-popup-empty stale-note";
+        note.textContent = `Couldn't refresh live times — ${Live.asOfText(stop.loadedAt)}.`;
+        root.appendChild(note);
+    }
+
     const byRoute = new Map<string, Live.Departure[]>();
     for (const d of stop.departures ?? []) byRoute.set(d.routeId, [...(byRoute.get(d.routeId) ?? []), d]);
     if (byRoute.size === 0) {
@@ -531,12 +561,15 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
         const destination = Destination.get();
         departures.slice(0, 5).forEach((d, i) => {
             const time = document.createElement("span");
-            time.textContent = Live.departureText(d.time).replace(" Min", " min");
+            // Old times show as clock times, since a countdown would claim they're live
+            time.textContent = (stop.stale
+                ? clockText(d.time * 1000)
+                : Live.departureText(d.time).replace(" Min", " min"));
             time.dataset.departureTime = String(d.time);
             time.dataset.live = d.actual ? "1" : "0";
-            time.className = (i === 0 ? "next" : "") + (d.actual ? " live" : "");
+            time.className = (i === 0 ? "next" : "") + (!stop.stale && d.actual ? " live" : "") + (stop.stale ? " stale" : "");
             // With a destination set, say when this bus gets there
-            if (destination) ArriveBy.arrival(stop.id, d.routeId, d.time, destination).then(eta => {
+            if (destination && !stop.stale) ArriveBy.arrival(stop.id, d.routeId, d.time, destination).then(eta => {
                 if (!eta) return;
                 const arrival = document.createElement("span");
                 arrival.className = "stop-popup-eta";

@@ -127,22 +127,33 @@ class Stop extends InfoWindowElement {
                 const warningElement = document.createElement("p");
                 warningElement.className = "stop-popup-empty";
                 const allInactive = this.routeIds.size > 0 && [...this.routeIds].every(id => this.inactiveRouteIds.has(id));
-                warningElement.textContent = allInactive
+                // An outage is not a timetable with nothing on it
+                warningElement.textContent = this.departuresStale ? "Couldn't load departures. Check your connection. "
+                    : allInactive
                     ? "Sorry, this route is not active right now, please check the scheduling page for more information. "
                     : `No ${this.serviceKind()} scheduled here right now. `;
-                const link = document.createElement("a");
-                // Prefer a route that's currently shown on the map
-                const routeId = [...this.routeIds].find(id => RouteURL.getRoutes().has(id)) ?? [...this.routeIds][0];
-                link.textContent = "See schedule";
-                link.href = "#";
-                link.addEventListener("click", event => {
-                    event.preventDefault();
-                    if (routeId) document.dispatchEvent(new CustomEvent("gxm:open-schedule", { detail: routeId }));
-                    document.dispatchEvent(new CustomEvent("gxm:open-page", { detail: "schedules" }));
-                });
-                warningElement.appendChild(link);
+                if (!this.departuresStale) {
+                    const link = document.createElement("a");
+                    // Prefer a route that's currently shown on the map
+                    const routeId = [...this.routeIds].find(id => RouteURL.getRoutes().has(id)) ?? [...this.routeIds][0];
+                    link.textContent = "See schedule";
+                    link.href = "#";
+                    link.addEventListener("click", event => {
+                        event.preventDefault();
+                        if (routeId) document.dispatchEvent(new CustomEvent("gxm:open-schedule", { detail: routeId }));
+                        document.dispatchEvent(new CustomEvent("gxm:open-page", { detail: "schedules" }));
+                    });
+                    warningElement.appendChild(link);
+                }
                 divElement.appendChild(warningElement);
             } else {
+                // Older times than the rider would get live, said plainly
+                if (this.departuresStale) {
+                    const staleElement = document.createElement("p");
+                    staleElement.className = "stop-popup-empty stale-note";
+                    staleElement.textContent = `Couldn't refresh live times — ${Live.asOfText(this.departuresAt)}.`;
+                    divElement.appendChild(staleElement);
+                }
                 // One row per route: tappable route chip, then its next few times
                 const listElement = document.createElement("ul");
                 // Work from a snapshot: departures can refresh while colors load, which would repeat rows
@@ -168,10 +179,14 @@ class Stop extends InfoWindowElement {
                     times.className = "stop-popup-times";
                     departures.slice(0, DEPARTURES_SHOWN).forEach((departure, i) => {
                         const time = document.createElement("span");
-                        time.textContent = Live.departureText(departure.departure_time).replace(" Min", " min");
+                        // Old times are shown as clock times: a countdown would claim they're live
+                        time.textContent = (!this.departuresStale
+                            ? Live.departureText(departure.departure_time)
+                            : new Date(departure.departure_time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))
+                            .replace(" Min", " min");
                         time.dataset.departureTime = String(departure.departure_time);
                         time.dataset.live = departure.actual ? "1" : "0";
-                        time.className = (i === 0 ? "next" : "") + (departure.actual ? " live" : "");
+                        time.className = (i === 0 ? "next" : "") + (!this.departuresStale && departure.actual ? " live" : "") + (this.departuresStale ? " stale" : "");
                         times.appendChild(time);
                     });
                     row.appendChild(times);
@@ -224,6 +239,15 @@ class Stop extends InfoWindowElement {
     /** The stop's name as shown on the map */
     public getName() : string { return this.name; }
     /**
+     * Records whether the last departures request worked, so the window can say how old its times are
+     * @param stale whether the last request failed
+     */
+    public setDeparturesStale(stale: boolean) : void {
+        this.departuresStale = stale;
+        if (!stale) this.departuresAt = Date.now();
+        if (!this.departuresAt) this.departuresAt = Date.now();
+    }
+    /**
      * What serves this stop, in words: light rail, buses, or both
      */
     private serviceKind() : string {
@@ -264,6 +288,8 @@ class Stop extends InfoWindowElement {
 
     private name: string;
     private builds = 0;
+    private departuresStale = false;
+    private departuresAt = 0;
     private departures = new Map<string, Array<departure>>();
     private direction: string;
     private elements = new Set<Primative>();

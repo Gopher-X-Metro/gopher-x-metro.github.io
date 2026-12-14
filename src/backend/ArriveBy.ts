@@ -1,5 +1,6 @@
 import Live from "src/backend/Live";
 import Itinerary from "src/backend/Itinerary.mjs";
+import { fetchWithTimeout } from "src/backend/Fetch";
 import type { Travel, Point, Ride, ItineraryStop, ItineraryOption } from "src/backend/Itinerary.mjs";
 
 /**
@@ -97,15 +98,21 @@ namespace ArriveBy {
     /** Loads the generated ride times and every stop's location, once per session */
     function load() : Promise<Data | undefined> {
         if (!data) data = (async () => {
-            const [response, stops] = await Promise.all([fetch(process.env.PUBLIC_URL + "/gtfs/travel-times.json"), Live.getStops()]);
+            const [response, stops] = await Promise.all([fetchWithTimeout(process.env.PUBLIC_URL + "/gtfs/travel-times.json"), Live.getStops()]);
             if (!response.ok) return undefined;
             const travel = await response.json() as Travel;
+            // A malformed ride-times file would make the planner throw on every departure; treat it as missing
+            if (!travel || !Array.isArray(travel.stops) || !travel.routes || typeof travel.routes !== "object") return undefined;
             return {
                 travel,
                 stopCoords: new Map(stops.map(([id, , lat, lng]) => [id, { lat, lng }])),
                 stopNames: new Map(stops.map(([id, name]) => [id, name])),
             };
-        })().catch(() => undefined);
+        })().catch(() => {
+            // Forget the failed load so the next plan tries again
+            data = undefined;
+            return undefined;
+        });
         return data;
     }
 }
