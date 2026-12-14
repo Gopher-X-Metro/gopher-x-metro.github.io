@@ -74,10 +74,11 @@ namespace Alerts {
         bell.className = "stop-popup-bell";
         const render = () => {
             const on = isWatchingRoute(stopId, routeName);
-            bell.textContent = on ? "🔔" : "🔕";
+            bell.textContent = on ? "Alert on" : "Alert me";
             bell.classList.toggle("on", on);
             bell.title = on ? "Stop alert" : `Alert me 5 min before the next ${routeName}`;
             bell.setAttribute("aria-label", bell.title);
+            bell.setAttribute("aria-pressed", String(on));
         };
         render();
         bell.addEventListener("click", event => {

@@ -23,11 +23,32 @@ interface StopView {
 
 const DIRECTION_NAMES: Record<string, string> = { NB: "Northbound", SB: "Southbound", EB: "Eastbound", WB: "Westbound" };
 
+/** Stops with the same name this close together are the two sides of one place */
+const PAIRED_STOP_METERS = 80;
+/** Route rows shown for one stop before the rest are left to the stop's own popup */
+const MAX_ROUTE_ROWS = 3;
+/** Departures shown per route row */
+const MAX_ROUTE_TIMES = 3;
+
 /** Key for a departure's arrival-at-destination time */
 const etaKey = (stopId: string, d: Live.Departure) => stopId + "|" + d.routeId + "|" + d.time;
 
 /** "10:04" from epoch milliseconds */
 const clockText = (milliseconds: number) => new Date(milliseconds).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/**
+ * Groups stops that riders see as one place: the two sides of a street hear the same name and sit a few
+ * meters apart, so they get one header and a sub-group per direction instead of two blocks
+ */
+function groupStops(stops: StopView[]) : StopView[][] {
+    const groups: StopView[][] = [];
+    for (const stop of stops) {
+        const pair = groups.find(group => group[0].name === stop.name
+            && L.latLng(group[0].lat, group[0].lng).distanceTo([stop.lat, stop.lng]) <= PAIRED_STOP_METERS);
+        if (pair) pair.push(stop); else groups.push([stop]);
+    }
+    return groups;
+}
 
 /** Which way buses at a stop head, from regular routes only: campus loops carry a placeholder direction in Metro Transit's data */
 function stopDirection(stop: StopView) : string | undefined {
@@ -165,7 +186,8 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         else fallback();
     }, [map, withDepartures])
 
-    // Loads favorites on open, then keeps everything fresh every 30 seconds
+    // Loads favorites on open, then keeps everything fresh every 30 seconds. Nearby stops are only searched
+    // for (and so the location only asked for) once the Nearby tab is the one on show.
     useEffect(() => {
         if (!open) return;
         const refresh = async () => {
@@ -173,14 +195,14 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
             setNearby(current => current);
         };
         refresh();
-        if (nearby.length === 0 && map) findNearby();
+        if (nearby.length === 0 && map && tab === "nearby") findNearby();
         const interval = setInterval(async () => {
             refresh();
             setNearby(await withDepartures(nearbyRef.current));
         }, 30000);
         return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, map])
+    }, [open, map, tab])
 
     const nearbyRef = useRef<StopView[]>([]);
     nearbyRef.current = nearby;
@@ -208,13 +230,14 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         return () => { cancelled = true; };
     }, [destination, favorites, nearby]);
 
-    const toggleWatch = (stop: StopView, d: Live.Departure) =>
-        Alerts.toggle({ stopId: stop.id, stopName: stop.name, routeName: d.routeName, tripId: d.tripId, time: d.time });
-
     const isFavorite = (id: string) => favorites.some(f => f.id === id);
 
-    const toggleFavorite = (stop: StopView) => {
-        const next = isFavorite(stop.id) ? favorites.filter(f => f.id !== stop.id) : [...favorites, stop];
+    /** One star covers a merged place: both sides of the street get saved or removed together */
+    const toggleFavorite = (stops: StopView[]) => {
+        const saved = stops.some(stop => isFavorite(stop.id));
+        const next = saved
+            ? favorites.filter(favorite => !stops.some(stop => stop.id === favorite.id))
+            : [...favorites, ...stops.filter(stop => !isFavorite(stop.id))];
         saveFavorites(next);
         setFavorites(next);
     }
@@ -222,8 +245,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     // The stop picked from the list: ringed on the map with its departures window open
     const [focusedId, setFocusedId] = useState<string | null>(null);
     const focusLayer = useRef<L.LayerGroup | null>(null);
-    // Copied-link feedback, so a shared stop says it worked
-    const [copied, setCopied] = useState<string | null>(null);
     // Countdowns tick every 15 s between feed refreshes
     const [now, setNow] = useState(Date.now());
     useEffect(() => {
@@ -244,8 +265,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         const link = RouteURL.stopLink(stop.id);
         try {
             await navigator.clipboard.writeText(link);
-            setCopied(stop.id);
-            setTimeout(() => setCopied(current => current === stop.id ? null : current), 1500);
         } catch {
             window.prompt("Copy this link to the stop:", link);
         }
@@ -299,80 +318,110 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         return Live.walkMinutes(L.latLng(position).distanceTo([stop.lat, stop.lng]));
     }
 
-    const renderStop = (stop: StopView) => {
-        const minutes = walk(stop);
-        // The first departure the rider can still walk to, and how long until they need to set off
-        const catchable = minutes === undefined ? undefined
-            : stop.departures?.find(d => !d.detour && d.time * 1000 - now >= minutes * 60000);
-        const leave = catchable && minutes !== undefined
-            ? { in: Math.round((catchable.time * 1000 - now) / 60000) - minutes, route: catchable.routeName }
-            : undefined;
+    /** One row per route and headsign, soonest first, with its next few times */
+    const routeRows = (stop: StopView) => {
+        const rows = new Map<string, Live.Departure[]>();
+        for (const d of stop.departures ?? []) {
+            const key = d.routeId + "|" + d.description;
+            rows.set(key, [...(rows.get(key) ?? []), d]);
+        }
+        return [...rows.values()].sort((a, b) => a[0].time - b[0].time).slice(0, MAX_ROUTE_ROWS);
+    };
+
+    /** The soonest bus you can still walk to, said as when to set off */
+    const leaveBy = (stop: StopView, minutes: number | undefined) => {
+        if (minutes === undefined) return undefined;
+        const catchable = stop.departures?.find(d => !d.detour && d.time * 1000 - now >= minutes * 60000);
+        if (!catchable) return undefined;
+        const leaveAt = catchable.time * 1000 - minutes * 60000;
+        return leaveAt <= now + 60000
+            ? `Leave now for the ${catchable.routeName}`
+            : `Leave by ${clockText(leaveAt)} for the ${catchable.routeName}`;
+    };
+
+    const renderGroup = (stops: StopView[]) => {
+        const favorite = stops.some(stop => isFavorite(stop.id));
+        const focused = stops.some(stop => stop.id === focusedId);
+        const walks = stops.map(walk).filter(minutes => minutes !== undefined) as number[];
+        const minutes = walks.length ? Math.min(...walks) : undefined;
         return (
-            <li key={stop.id} className={"stop-row" + (focusedId === stop.id ? " focused" : "")}>
+            <li key={stops.map(stop => stop.id).join(",")} className={"stop-group" + (focused ? " focused" : "")}>
                 <div className="stop-head">
-                    <button className="stop-name" onClick={() => focusStop(stop)} title="Show on map">
-                        {stop.name}
-                        {/* Both sides of a street share a name, so say which way this one goes */}
-                        {stopDirection(stop) && <span className="stop-direction"> · {stopDirection(stop)}</span>}
+                    <button className="stop-name" onClick={() => focusStop(stops[0])} title="Show on map">
+                        {stops[0].name}
                     </button>
-                    <a className="dirs" href={Live.directionsUrl(stop.lat, stop.lng)} target="_blank" rel="noreferrer"
-                       aria-label="Walking directions to this stop" title="Walking directions">🚶</a>
-                    <button className="share" onClick={() => copyLink(stop)}
-                            aria-label="Copy a link to this stop" title="Copy a link to this stop">
-                        {copied === stop.id ? "✓" : "🔗"}
-                    </button>
-                    <button className={"star" + (isFavorite(stop.id) ? " on" : "")}
-                            onClick={() => toggleFavorite(stop)}
-                            aria-label={isFavorite(stop.id) ? "Remove from favorites" : "Add to favorites"}
-                            title={isFavorite(stop.id) ? "Remove from favorites" : "Add to favorites"}>
-                        {isFavorite(stop.id) ? "★" : "☆"}
+                    {/* A single stop says which way it goes beside its name; a merged pair labels each side */}
+                    {stops.length === 1 && stopDirection(stops[0]) && (
+                        <span className="stop-direction">{stopDirection(stops[0])}</span>
+                    )}
+                    <button className={"star" + (favorite ? " on" : "")}
+                            onClick={() => toggleFavorite(stops)}
+                            aria-label={favorite ? "Remove from favorites" : "Add to favorites"}
+                            title={favorite ? "Remove from favorites" : "Add to favorites"}>
+                        {favorite ? "★" : "☆"}
                     </button>
                 </div>
-                {minutes !== undefined && <p className="walk">🚶 {minutes} min walk</p>}
-                {leave && <p className={"leave-by" + (leave.in <= 1 ? " now" : "")}>
-                    {leave.in <= 1 ? "Leave now" : `Leave in ${leave.in} min`} to catch the {leave.route}
-                </p>}
-                {stop.alerts?.map((alert, i) => <p key={i} className="stop-alert" onClick={e => e.currentTarget.classList.toggle("full")}>⚠ {alert}</p>)}
-                {stop.error && <p className="muted">Couldn't load departures.</p>}
-                {stop.departures && stop.departures.length === 0 && <p className="muted">No departures soon.</p>}
-                <ul className="departures">
-                    {stop.departures?.map((d, i) => {
-                        const late = minutes !== undefined && d.time * 1000 - now < minutes * 60000;
-                        const eta = destination ? etas[etaKey(stop.id, d)] : undefined;
-                        return (
-                            <li key={i} className={(late ? (d.actual ? "hurry" : "late") : "") + (shownRoutes.has(d.routeId) ? " route-on" : "")} title={late ? "You may not make this one on foot" : undefined}>
-                                <button className="chip" style={{ background: "#" + (colors[d.routeId] ?? "444444") }}
-                                        onClick={() => toggleRoute(d.routeId)}
-                                        aria-pressed={shownRoutes.has(d.routeId)}
-                                        title={(shownRoutes.has(d.routeId) ? "Hide" : "Show") + ` route ${d.routeName} on the map`}>{d.routeName}</button>
-                                <span className="dest" role="button" tabIndex={0} onClick={() => toggleRoute(d.routeId)} onKeyDown={e => e.key === "Enter" && toggleRoute(d.routeId)}>{d.description}</span>
-                                <span className="time">{d.actual && "📡 "}{Live.departureText(d.time, now)}</span>
-                                {eta && (
-                                    <span className={"eta" + (eta.arrival > (Destination.arriveBy() ?? Infinity) ? " late" : "")}
-                                          title={`Arrives at ${destination?.name} at ${clockText(eta.arrival)}${eta.arrival > (Destination.arriveBy() ?? Infinity) ? ", after your target time" : ""}`}>
-                                        → {clockText(eta.arrival)}
-                                    </span>
-                                )}
-                                {d.detour && <span className="delay-est detour" title={d.detour}>detour: may skip stop</span>}
-                                {!d.actual && estimates[stop.id + "|" + d.tripId] && (
-                                    <span className={"delay-est " + estimates[stop.id + "|" + d.tripId].kind}
-                                          title={estimates[stop.id + "|" + d.tripId].title}>
-                                        {estimates[stop.id + "|" + d.tripId].text}
-                                    </span>
-                                )}
-                                <button className={"bell" + (Alerts.isWatching(stop.id, d.tripId) ? " on" : "")}
-                                        onClick={() => toggleWatch(stop, d)}
-                                        aria-label={Alerts.isWatching(stop.id, d.tripId) ? "Stop alert" : "Alert me 5 minutes before"}
-                                        title={Alerts.isWatching(stop.id, d.tripId) ? "Stop alert" : "Alert me 5 minutes before"}>
-                                    {Alerts.isWatching(stop.id, d.tripId) ? "🔔" : "🔕"}
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
+                {minutes !== undefined && <p className="walk">{minutes} min walk</p>}
+                {stops.map(stop => {
+                    const leave = leaveBy(stop, walk(stop));
+                    const late = (d: Live.Departure) => {
+                        const walkToStop = walk(stop);
+                        return walkToStop !== undefined && d.time * 1000 - now < walkToStop * 60000;
+                    };
+                    return (
+                        <div className="stop-side" key={stop.id}>
+                            {stops.length > 1 && <h5 className="stop-side-name">{stopDirection(stop) ?? "Stops"}</h5>}
+                            {leave && <p className="leave-by">{leave}</p>}
+                            {stop.alerts?.map((alert, i) => <p key={i} className="stop-alert" onClick={e => e.currentTarget.classList.toggle("full")}>{alert}</p>)}
+                            {stop.error && <p className="muted">Couldn't load departures.</p>}
+                            {stop.departures && stop.departures.length === 0 && <p className="muted">No departures soon.</p>}
+                            <ul className="routes">
+                                {routeRows(stop).map(departures => {
+                                    const d = departures[0];
+                                    const eta = destination ? etas[etaKey(stop.id, d)] : undefined;
+                                    const estimate = d.actual ? undefined : estimates[stop.id + "|" + d.tripId];
+                                    const on = shownRoutes.has(d.routeId);
+                                    return (
+                                        <li key={d.routeId + "|" + d.description} className={on ? "route-on" : undefined}>
+                                            <button className="chip" style={{ background: "#" + (colors[d.routeId] ?? "444444") }}
+                                                    onClick={() => toggleRoute(d.routeId)}
+                                                    aria-pressed={on}
+                                                    title={(on ? "Hide" : "Show") + ` route ${d.routeName} on the map`}>{d.routeName}</button>
+                                            <span className="dest" title={d.description}>{d.description}</span>
+                                            <span className="times">
+                                                {departures.slice(0, MAX_ROUTE_TIMES).map((departure, i) => (
+                                                    <React.Fragment key={departure.tripId + departure.time}>
+                                                        {i > 0 && <span className="sep" aria-hidden="true">·</span>}
+                                                        <span className={"time" + (departure.actual ? " live" : "") + (late(departure) ? " late" : "")}
+                                                              title={departure.actual ? "Live time from a tracked bus" : "Scheduled time"}>
+                                                            {departure.actual && <span className="sr-only">live </span>}
+                                                            {Live.departureText(departure.time, now).replace(" Min", " min")}
+                                                        </span>
+                                                    </React.Fragment>
+                                                ))}
+                                            </span>
+                                            {eta && (
+                                                <span className="eta" title={`Arrives at ${destination?.name} at ${clockText(eta.arrival)}`}>
+                                                    arrive {clockText(eta.arrival)}
+                                                </span>
+                                            )}
+                                            {d.detour && <span className="route-note" title={d.detour}>may skip stop</span>}
+                                            {estimate && <span className={"delay-est " + estimate.kind} title={estimate.title}>{estimate.text}</span>}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    );
+                })}
             </li>
         );
     }
+
+    // Stops that share a name and sit together become one row
+    const groups = groupStops([...favorites, ...nearby.filter(stop => !isFavorite(stop.id))]);
+    const favoriteGroups = groups.filter(group => group.some(stop => isFavorite(stop.id)));
+    const nearbyGroups = groups.filter(group => !group.some(stop => isFavorite(stop.id)));
 
     /** Opens the panel on one of its tabs */
     const openTab = (next: "nearby" | "plan") => {
@@ -385,29 +434,28 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         <div ref={container} className={"nearby-panel" + (isMobile ? " mobile" : "") + (open ? " open" : "") + (tab === "plan" ? " planning" : "")}>
             <div className="panel-tabs">
                 {open ? (<>
-                    <button className="tab" aria-pressed={tab === "nearby"} onClick={() => setTab("nearby")}>🚏 Nearby</button>
-                    <button className="tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>🧭 Plan</button>
+                    <button className="tab" aria-pressed={tab === "nearby"} onClick={() => setTab("nearby")}>Nearby</button>
+                    <button className="tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>Plan</button>
                     <button className="nearby-close" onClick={() => setOpen(false)} aria-label="Close panel" title="Close">✕</button>
                 </>) : (<>
-                    <button className="nearby-toggle" onClick={() => openTab("nearby")} aria-expanded={false}>🚏 Stops near me</button>
-                    <button className="nearby-toggle" onClick={() => openTab("plan")} aria-expanded={false}>🧭 Plan</button>
+                    <button className="nearby-toggle" onClick={() => openTab("nearby")} aria-expanded={false}>Stops near me</button>
+                    <button className="nearby-toggle" onClick={() => openTab("plan")} aria-expanded={false}>Plan</button>
                 </>)}
             </div>
             {open && (
                 <div className={"nearby-body" + (tab === "plan" ? " plan-body" : "")}>
-                    {tab === "plan" ? <Plan map={map} position={position}
-                        positionLabel={status === "fallback" ? "the middle of the map" : "your location"}/> : (<>
-                    {favorites.length > 0 && (<>
-                        <h4>★ Favorites</h4>
-                        <ul>{favorites.map(renderStop)}</ul>
+                    {tab === "plan" ? <Plan map={map} position={position} positionFromLocation={status === "found" || status === "searching"}/> : (<>
+                    {favoriteGroups.length > 0 && (<>
+                        <h4>Favorites</h4>
+                        <ul>{favoriteGroups.map(renderGroup)}</ul>
                     </>)}
                     <div className="nearby-header">
                         <h4>Nearby</h4>
-                        <button className="refresh" onClick={findNearby} title="Search again from your location">↻</button>
+                        <button className="refresh" onClick={findNearby} title="Search again from your location" aria-label="Search again from your location">↻</button>
                     </div>
                     {NEARBY_MESSAGES[status] && <p className="muted">{NEARBY_MESSAGES[status]}</p>}
-                    <ul>{nearby.filter(stop => !isFavorite(stop.id)).map(renderStop)}</ul>
-                    <p className="muted legend">📡 = live time from a tracked vehicle. 🏃 = leaves before you could walk there (dimmed if no live bus is tracking it). Tap 🔕 to get an alert 5 min before a bus leaves. Scheduled times may note a bus that usually runs late or leaves early, <a href="https://kennedyjohnson.github.io/metro-transit-delays/" target="_blank" rel="noreferrer">from its past runs</a>.{destination && " A time after → is when that bus reaches your destination."}</p>
+                    <ul>{nearbyGroups.map(renderGroup)}</ul>
+                    <p className="muted legend">A dot marks a live bus; other times are scheduled. A dimmed time is one you can't walk to in time. Tap a route number to show or hide it on the map. Scheduled times may note a bus that usually runs late or leaves early, <a href="https://kennedyjohnson.github.io/metro-transit-delays/" target="_blank" rel="noreferrer">from its past runs</a>.{destination && " A time after arrive is when that bus reaches your destination."}</p>
                     </>)}
                 </div>
             )}
@@ -442,17 +490,17 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
     directions.href = Live.directionsUrl(stop.lat, stop.lng);
     directions.target = "_blank";
     directions.rel = "noreferrer";
-    directions.textContent = "🚶 Directions";
+    directions.textContent = "Walking directions";
     directions.title = "Walking directions to this stop";
     const share = document.createElement("button");
     share.type = "button";
-    share.textContent = "🔗 Copy link";
+    share.textContent = "Copy link";
     share.title = "Copy a link to this stop";
     share.addEventListener("click", event => {
         event.stopPropagation();
         copyLink();
-        share.textContent = "✓ Copied";
-        setTimeout(() => { share.textContent = "🔗 Copy link"; }, 1500);
+        share.textContent = "Copied";
+        setTimeout(() => { share.textContent = "Copy link"; }, 1500);
     });
     actions.append(directions, share);
     root.appendChild(actions);
@@ -483,16 +531,16 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
         const destination = Destination.get();
         departures.slice(0, 5).forEach((d, i) => {
             const time = document.createElement("span");
-            time.textContent = (d.actual ? "📡 " : "") + Live.departureText(d.time);
+            time.textContent = Live.departureText(d.time).replace(" Min", " min");
             time.dataset.departureTime = String(d.time);
             time.dataset.live = d.actual ? "1" : "0";
-            if (i === 0) time.className = "next";
+            time.className = (i === 0 ? "next" : "") + (d.actual ? " live" : "");
             // With a destination set, say when this bus gets there
             if (destination) ArriveBy.arrival(stop.id, d.routeId, d.time, destination).then(eta => {
                 if (!eta) return;
                 const arrival = document.createElement("span");
                 arrival.className = "stop-popup-eta";
-                arrival.textContent = " → " + clockText(eta.arrival);
+                arrival.textContent = " arrive " + clockText(eta.arrival);
                 arrival.title = "Arrives at " + destination.name + " at " + clockText(eta.arrival);
                 time.appendChild(arrival);
             }).catch(() => {});

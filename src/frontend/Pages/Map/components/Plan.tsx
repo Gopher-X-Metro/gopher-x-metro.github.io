@@ -9,8 +9,8 @@ import Resources from "src/backend/Resources";
 interface Origin {
     lat: number;
     lng: number;
-    /** How to describe it to the rider */
-    label: string;
+    /** Where it came from, which is what the rider is told */
+    kind: "location" | "map";
 }
 
 /** The next quarter-ish hour, so the time field starts on something sensible */
@@ -36,13 +36,20 @@ type Status = "idle" | "loading" | "done";
  * "Get me to class by 9:50": destination, arrival time, and the direct trips that get there.
  * Shown as one of the two tabs of the stops panel, so it covers the map on phones and sits beside it on desktop.
  */
-export default function Plan({ map, position, positionLabel }: { map: L.Map | null, position: { lat: number, lng: number } | null, positionLabel?: string }) {
+export default function Plan({ map, position, positionFromLocation }: { map: L.Map | null, position: { lat: number, lng: number } | null, positionFromLocation?: boolean }) {
     const [query, setQuery] = useState(Destination.get()?.name ?? "");
     const [target, setTarget] = useState<Destination.Target | null>(Destination.get());
     const [by, setBy] = useState<number>(() => Destination.getBy() ?? defaultBy());
     const [suggestions, setSuggestions] = useState<Places.Place[]>([]);
     const [buildings, setBuildings] = useState<Places.Place[]>([]);
-    const [origin, setOrigin] = useState<Origin | null>(position ? { ...position, label: "your location" } : null);
+    // The plan starts where the nearby stops already found the rider, or on the map center; asking for the
+    // rider's own location is a button, never a prompt the moment the tab opens
+    const [origin, setOrigin] = useState<Origin | null>(() => position
+        ? { lat: position.lat, lng: position.lng, kind: positionFromLocation ? "location" : "map" }
+        : map ? { lat: map.getCenter().lat, lng: map.getCenter().lng, kind: "map" } : null);
+    const [locating, setLocating] = useState(false);
+    const [locationNote, setLocationNote] = useState<string | null>(null);
+    const choseOrigin = useRef(false);
     const [result, setResult] = useState<ArriveBy.PlanResult | null>(null);
     const [status, setStatus] = useState<Status>("idle");
     const [colors, setColors] = useState<Record<string, string>>({});
@@ -64,25 +71,52 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
         if (Destination.getBy() === null) Destination.setBy(by);
     }, [by]);
 
-    // The nearby stops already located the rider; otherwise ask, and use the middle of the map when that's denied
+    // The map arrives after the first render, and the nearby stops may find a location later; neither
+    // overrides a choice the rider made with the buttons
     useEffect(() => {
-        if (position) {
-            setOrigin({ ...position, label: positionLabel ?? "your location" });
+        if (choseOrigin.current) return;
+        const place = position ?? (map ? { lat: map.getCenter().lat, lng: map.getCenter().lng } : undefined);
+        if (!place) return;
+        const kind = position && positionFromLocation ? "location" : "map";
+        setOrigin(current => current && current.lat === place.lat && current.lng === place.lng && current.kind === kind
+            ? current
+            : { lat: place.lat, lng: place.lng, kind });
+    }, [position, positionFromLocation, map]);
+
+    /** Starts the plan from the middle of the map as it is now */
+    const useMapCenter = () => {
+        const center = map?.getCenter();
+        if (!center) return;
+        choseOrigin.current = true;
+        setLocationNote(null);
+        setOrigin({ lat: center.lat, lng: center.lng, kind: "map" });
+    };
+
+    /** Asks the browser for the rider's location, only when they press the button */
+    const locate = () => {
+        if (!navigator.geolocation) {
+            useMapCenter();
+            setLocationNote("This browser can't share a location, so plans start from the map center.");
             return;
         }
-        let cancelled = false;
-        const fallback = () => {
-            const center = map?.getCenter();
-            if (center && !cancelled) setOrigin({ lat: center.lat, lng: center.lng, label: "the middle of the map" });
-        };
-        if (navigator.geolocation)
-            navigator.geolocation.getCurrentPosition(
-                found => { if (!cancelled) setOrigin({ lat: found.coords.latitude, lng: found.coords.longitude, label: "your location" }); },
-                fallback,
-                { timeout: 8000, maximumAge: 60000 });
-        else fallback();
-        return () => { cancelled = true; };
-    }, [position, positionLabel, map]);
+        setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            found => {
+                setLocating(false);
+                setLocationNote(null);
+                choseOrigin.current = true;
+                setOrigin({ lat: found.coords.latitude, lng: found.coords.longitude, kind: "location" });
+            },
+            error => {
+                setLocating(false);
+                // The fallback first clears old messages, so the explanation goes after it
+                useMapCenter();
+                setLocationNote(error.code === error.PERMISSION_DENIED
+                    ? "Location is blocked for this site, so plans start from the map center."
+                    : "Couldn't get your location, so plans start from the map center.");
+            },
+            { timeout: 10000, maximumAge: 60000 });
+    };
 
     // Campus buildings first, then anything else in the metro the geocoder knows
     useEffect(() => {
@@ -124,7 +158,7 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
         setColors(previous => ({ ...previous, ...loaded }));
     }, [target, origin]);
 
-    // Plans as soon as there is somewhere to go, and again when the time changes
+    // Plans as soon as there is somewhere to go, and again when the time or the starting point changes
     useEffect(() => {
         if (!target || !origin) return;
         const timeout = setTimeout(find, 250);
@@ -142,6 +176,7 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
     const arriveBy = Destination.arriveBy();
     const passed = arriveBy !== null && arriveBy < Date.now();
     const options = result?.options ?? [];
+    const originText = origin ? (origin.kind === "location" ? "your location" : "the map center") : "the map center";
 
     return (
         <div className="plan" ref={container}>
@@ -160,8 +195,7 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
                         {suggestions.map(place => (
                             <li key={place.id} role="presentation">
                                 <button type="button" role="option" aria-selected={target?.name === place.name} onClick={() => select(place)}>
-                                    {place.detail === "Campus building" ? "🏫 " : "📍 "}
-                                    <b>{place.name}</b> <span>{place.detail === "Campus building" ? "" : place.detail}</span>
+                                    <b>{place.name}</b> <span>{place.detail}</span>
                                 </button>
                             </li>
                         ))}
@@ -173,9 +207,21 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
                 <input id="plan-arrive-by" type="time" value={fieldTime(by)} onChange={event => setTime(event.target.value)}/>
                 <button type="button" className="plan-go" onClick={find} disabled={!target || !origin || passed}>Find a ride</button>
             </div>
-            <p className="plan-origin">
-                🧭 From {origin ? origin.label : "locating you…"} · up to a {Live.walkMinutes(ArriveBy.MAX_WALK_METERS)} min walk to a stop
-            </p>
+            <div className="plan-origin">
+                <p className="plan-origin-text">
+                    From {originText} · up to a {Live.walkMinutes(ArriveBy.MAX_WALK_METERS)} min walk to a stop
+                </p>
+                <div className="plan-origin-actions">
+                    <button type="button" className="plan-locate" onClick={locate} disabled={locating}
+                            aria-pressed={origin?.kind === "location"}>
+                        {locating ? "Finding you…" : "Use my location"}
+                    </button>
+                    <button type="button" className="plan-locate" onClick={useMapCenter} aria-pressed={origin?.kind === "map"}>
+                        Map center
+                    </button>
+                </div>
+                {locationNote && <p className="plan-location-note" role="status">{locationNote}</p>}
+            </div>
             <div className="plan-results" aria-live="polite">
                 {!target && <p className="muted">Pick a campus building or search for a place to see which bus gets you there.</p>}
                 {target && passed && <p className="plan-warn">{clock(arriveBy!)} has already passed today. Pick a later time.</p>}
@@ -207,8 +253,10 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
                                         </span>
                                     </div>
                                     <p className="plan-legs">
-                                        🚶 {option.walkToStop} min to {option.stopName} · {option.live ? "📡 live" : "scheduled"} {clock(option.departureAt)}
-                                        {" · "}ride {option.rideMinutes} min → {option.toStopName ?? "your stop"} · 🚶 {option.walkFromStop} min
+                                        {option.walkToStop} min walk to {option.stopName}
+                                        {" · "}{option.live ? "Live" : "Scheduled"} {clock(option.departureAt)}
+                                        {" · "}ride {option.rideMinutes} min → {option.toStopName ?? "your stop"}
+                                        {" · "}{option.walkFromStop} min walk
                                     </p>
                                 </li>
                             ))}
@@ -216,7 +264,10 @@ export default function Plan({ map, position, positionLabel }: { map: L.Map | nu
                     </>
                 )}
             </div>
-            <p className="muted plan-note">Ride times are typical for the route and direction. Plans leave a {ArriveBy.BUFFER_MINUTES} minute cushion, and arrival times use the live feed when a bus is tracked.</p>
+            <p className="muted plan-note">
+                Ride times are typical for the route and direction. Times are shown to the minute, and arriving up to
+                {" "}{ArriveBy.GRACE_MINUTES} minutes after your target still counts. Arrival times use the live feed when a bus is tracked.
+            </p>
         </div>
     );
 }

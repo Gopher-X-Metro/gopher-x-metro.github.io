@@ -19,6 +19,7 @@ Live map of UMN campus buses (Peak Transit) + Metro Transit buses/light rail. Re
 ## Edit together
 - `public/sw.js`: bump `VERSION` when cached app-shell files change (shell cache-first; `gtfs/` + `data/` network-first; live APIs and tiles never cached).
 - `src/backend/Itinerary.mjs` (plain JS so Node can test it) and its types in `src/backend/Itinerary.d.mts`.
+- `scripts/build-gtfs.mjs` writes `schedules/index.json`; `Schedule.getTimetable` reads it to skip routes with no timetable (`126`, `FOOTBALL`).
 - `src/backend/Delays.ts` `featureRow()` / `TreeModel` mirror `docs/features.js` / `docs/model.js` in `~/Documents/Github/metro-transit-delays`; that repo owns the model and the JSON format `Predictions.ts` reads.
 
 ## Done when
