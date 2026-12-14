@@ -4,6 +4,7 @@ import PageHeader from "../PageHeader";
 import "../Schedule/schedules.css";
 
 const FEEDBACK_URL = "https://github.com/Gopher-X-Metro/gopher-x-metro.github.io/issues";
+const NOTICES_URL = "https://github.com/Gopher-X-Metro/gopher-x-metro.github.io/blob/main/THIRD_PARTY_NOTICES.md";
 
 const FAQ: [string, React.ReactNode][] = [
     ["What can I track?",
@@ -72,10 +73,12 @@ function About({ hidden, setPage }) {
                     Don't use the site while driving. In an emergency, call 911.
                 </p>
                 <p className="about-text">
-                    Privacy: there are no accounts and no tracking. Your location is used in your browser to find
-                    nearby stops and isn't stored by us. Favorites stay on your device. Place searches are sent
-                    to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a> to find addresses.
-                    The code is open source under the MIT License.
+                    Privacy: no accounts and no cookies. Page views are counted by Cloudflare Web Analytics, which sets
+                    no cookies and builds no profile of you. Your location is used in your browser to find nearby
+                    stops and isn't sent to or stored by us. Favorites stay in your browser's local storage. Place
+                    searches are sent to <a href="https://photon.komoot.io" target="_blank" rel="noreferrer">Photon</a>{" "}
+                    to find addresses. The code is open source under the MIT License, and the libraries it includes are
+                    listed in the <a href={NOTICES_URL} target="_blank" rel="noreferrer">third-party notices</a>.
                 </p>
 
                 <h2 className="alerts-heading">Credits</h2>
@@ -83,7 +86,7 @@ function About({ hidden, setPage }) {
                     Built in 2024 by Adam, Ken (<a href="https://kennedyjohnson.github.io/" target="_blank" rel="noreferrer">portfolio</a>), Riley, Will, Babacar, Alex, Mike, Andy and Avi. Revived in 2026 and maintained by Ken.
                 </p>
                 <ul className="about-text about-links">
-                    <li><a href="https://leafletjs.com/" target="_blank" rel="noreferrer">Leaflet</a> (BSD-2-Clause) draws the map, with a <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a> basemap from <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>.</li>
+                    <li><a href="https://leafletjs.com/" target="_blank" rel="noreferrer">Leaflet</a> (BSD-2-Clause) draws the map, with a <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a> basemap from <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> and <a href="https://www.openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a>.</li>
                     <li>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL). Address search by <a href="https://photon.komoot.io/" target="_blank" rel="noreferrer">Photon</a> (komoot).</li>
                     <li>Live data from <a href="https://www.metrotransit.org/" target="_blank" rel="noreferrer">Metro Transit</a> and <a href="https://umn.rider.peaktransit.com/" target="_blank" rel="noreferrer">UMN Peak Transit</a>, read as <a href="https://gtfs.org/documentation/schedule/reference/" target="_blank" rel="noreferrer">GTFS</a> and <a href="https://gtfs.org/documentation/realtime/reference/" target="_blank" rel="noreferrer">GTFS-Realtime</a>. Weather from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</li>
                     <li>Built with <a href="https://react.dev/" target="_blank" rel="noreferrer">React</a>, <a href="https://vite.dev/" target="_blank" rel="noreferrer">Vite</a> and <a href="https://chakra-ui.com/" target="_blank" rel="noreferrer">Chakra UI</a>.</li>

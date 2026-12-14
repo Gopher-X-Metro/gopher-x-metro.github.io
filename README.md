@@ -4,12 +4,14 @@ One live map of every University of Minnesota campus bus alongside Metro Transit
 
 **Live site:** https://gopher-x-metro.github.io/
 
+Unofficial, student-built project. Not affiliated with or endorsed by the University of Minnesota, Metro Transit, the Metropolitan Council or Peak Transit; their names and marks describe the services shown.
+
 [![Gopher X Metro on an iPhone: live buses, route picker, nearby stops and place search](media/demo.gif)](https://gopher-x-metro.github.io/)
 
 Full-quality video: [media/demo.mp4](media/demo.mp4)
 
 ## What it does
-- Shows live campus buses (Peak Transit) and Metro Transit buses and light rail on one map, styled like the [Gopher Trip site](https://umn.rider.peaktransit.com/).
+- Shows live campus buses (Peak Transit) and Metro Transit buses and light rail on one map: the same campus buses as [Gopher Trip](https://umn.rider.peaktransit.com/).
 - Tap a bus for its next stop and delay, check departures at nearby stops, search for a place, and see schedules and service alerts.
 - Plans a one-seat trip: pick a campus building or any place, set when you need to arrive, and it says which nearby bus to take, when to leave, and when you'll get there. With a destination set, each departure also shows when that bus reaches it.
 - Flags scheduled departures that usually run late, using models from the companion project [Will My Bus Be Late?](https://kennedyjohnson.github.io/metro-transit-delays/).
@@ -31,7 +33,7 @@ Trip-planner math: `npm run test-itinerary` (plain Node, no dependencies).Campus
 ## Sources and credits
 
 - [Leaflet](https://leafletjs.com/) (BSD-2-Clause) — the map and its layers.
-- [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause) with [OpenFreeMap](https://openfreemap.org/) tiles — the vector basemap.
+- [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause) with [OpenFreeMap](https://openfreemap.org/) tiles built from [OpenMapTiles](https://www.openmaptiles.org/) — the vector basemap.
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) — map data; campus buildings come from OpenStreetMap via the Overpass API.
 - [Photon](https://photon.komoot.io/) by komoot — place and address search.
 - [React](https://react.dev/), [Vite](https://vite.dev/), [Chakra UI](https://chakra-ui.com/), [proj4](https://github.com/proj4js/proj4js) (MIT) — UI, build and projection.
@@ -40,5 +42,6 @@ Trip-planner math: `npm run test-itinerary` (plain Node, no dependencies).Campus
 - [UMN Peak Transit](https://umn.rider.peaktransit.com/) — campus bus locations and departures.
 - [Open-Meteo](https://open-meteo.com/) — weather.
 - The usually-late model comes from the companion project [Will My Bus Be Late?](https://kennedyjohnson.github.io/metro-transit-delays/).
+- Full licence texts for the bundled libraries: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). `public/data/campus-buildings.json` is OpenStreetMap data under the ODbL (see [public/data/LICENSE](public/data/LICENSE)).
 
 Similar tools: [Gopher Trip](https://umn.rider.peaktransit.com/) (UMN campus buses), [Transit](https://transitapp.com/) (buses and trains everywhere), [Metro Transit Trip Planner](https://www.metrotransit.org/trip-planner).

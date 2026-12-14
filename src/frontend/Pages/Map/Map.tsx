@@ -173,6 +173,8 @@ function hasWebGL() : boolean {
     }
 }
 
+const BASEMAP_ATTRIBUTION = '&copy; <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &middot; Data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
 /** Image-tile basemap for browsers without WebGL */
 function addRasterBasemap(leafletMap: L.Map) : () => void {
     leafletMap.getContainer().style.background = "";
@@ -194,6 +196,8 @@ async function addBasemap(leafletMap: L.Map) {
     // OpenFreeMap's Liberty (free, no key; keeps place icons), toned down so routes and stops stand out
     const basemap = L.maplibreGL({
         style: "https://tiles.openfreemap.org/styles/liberty",
+        // The style's sources carry no attribution, so Leaflet's control gets it from here
+        attributionControl: { customAttribution: BASEMAP_ATTRIBUTION },
     });
     try {
         basemap.addTo(leafletMap);
