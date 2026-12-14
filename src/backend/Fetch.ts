@@ -1,16 +1,55 @@
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 
+/** How long one request may take before it is abandoned, in milliseconds */
+const TIMEOUT_MS = 8000;
+/** Pause before the one retry of a failed request, in milliseconds */
+const RETRY_MS = 500;
+
+/**
+ * Fetches a URL, aborting it after a timeout so a stalled network can't hang a panel forever
+ * @param url       address to fetch
+ * @param timeout   how long the request may take, in milliseconds
+ */
+export async function fetchWithTimeout(url: string, timeout = TIMEOUT_MS) : Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+        return await fetch(url, { signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Runs a request, trying once more after a short pause when it fails.
+ * A timeout is not retried: the seconds are already spent, and a panel waiting twice as long is worse than
+ * showing its error or last known times.
+ * @param load makes the request; resolves to undefined on failure
+ */
+async function withRetry<T>(load: () => Promise<T | undefined>) : Promise<T | undefined> {
+    try {
+        const first = await load();
+        if (first !== undefined) return first;
+    } catch (e) {
+        if ((e as Error)?.name === "AbortError") return undefined;
+    }
+    await new Promise(resolve => setTimeout(resolve, RETRY_MS));
+    try {
+        return await load();
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Fetches JSON, returning undefined when the request fails or the body isn't JSON
  * @param url address to fetch
  */
 export async function getJSON(url: string) : Promise<any> {
-    try {
-        const response = await fetch(url);
+    return withRetry(async () => {
+        const response = await fetchWithTimeout(url);
         return response.ok ? await response.json() : undefined;
-    } catch {
-        return undefined;
-    }
+    });
 }
 
 const cache = new Map<string, { time: number, ttl: number, data: Promise<any> }>();
@@ -48,8 +87,16 @@ export function getCachedJSON(url: string, ttl: number) : Promise<any> {
  */
 export function getCachedFeed(url: string, ttl: number) : Promise<GtfsRealtimeBindings.transit_realtime.IFeedEntity[] | undefined> {
     return cached(url, ttl, async () => {
-        const response = await fetch(url);
-        if (!response.ok) return undefined;
-        return GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(new Uint8Array(await response.arrayBuffer())).entity;
+        const buffer = await withRetry(async () => {
+            const response = await fetchWithTimeout(url);
+            return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
+        });
+        if (!buffer) return undefined;
+        try {
+            return GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer).entity;
+        } catch {
+            // A truncated or not-a-feed body is no answer, not a crash
+            return undefined;
+        }
     });
 }

@@ -15,6 +15,7 @@ import CenterButton from "src/frontend/NavBar/components/CenterButton";
 import LocationSearchBar from "src/frontend/NavBar/components/LocationSearchBar";
 import NearbyPanel from "./components/NearbyPanel";
 import AlertBanner from "./components/AlertBanner";
+import ErrorBoundary from "src/frontend/ErrorBoundary";
 
 const UMNLocation = { lat: 44.97369560732433, lng: -93.2317259515601 };
 const defaultZoom = 15;
@@ -314,11 +315,14 @@ export default function MapPage({ hidden, setPage, isMobile }) {
             <LoadingScreen hidden={mapLoaded}/>
             <div className="map relative h-full w-full">
                 <div ref={mapDiv} className="h-full w-full z-0"/>
-                <LocationSearchBar map={map} isMobile={isMobile}/>
-                <CenterButton map={map}/>
-                <AlertBanner/>
-                <NearbyPanel map={map} isMobile={isMobile}/>
-                <PredictionLegend/>
+                {/* One broken panel shouldn't take the map down with it */}
+                <ErrorBoundary label="The map's panels">
+                    <LocationSearchBar map={map} isMobile={isMobile}/>
+                    <CenterButton map={map}/>
+                    <AlertBanner/>
+                    <NearbyPanel map={map} isMobile={isMobile}/>
+                    <PredictionLegend/>
+                </ErrorBoundary>
             </div>
         </div>
     </>);

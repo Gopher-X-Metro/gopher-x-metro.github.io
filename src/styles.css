@@ -718,3 +718,15 @@ input, button, select, textarea { font-family: inherit; }
 }
 #location-search-bar:focus-visible { outline: 2px solid #7a0019; outline-offset: 2px; }
 .routes .times { font-variant-numeric: tabular-nums; }
+
+/* Times that couldn't refresh: clock times from the last good answer, said plainly and dimmed */
+.routes .time.stale { color: #6b7280; font-weight: normal; }
+.stale-note { color: #8a6d3b; }
+.stop-popup-empty.stale-note { color: #8a6d3b; }
+
+/* A panel that failed to render: a reload message where it would have been, leaving the rest usable */
+.error-panel { position: relative; margin: 16px; padding: 14px 16px; max-width: 420px; background: #fff; border: 1px solid #e2e0da; border-left: 4px solid #b45309; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.08); font-family: Arial, sans-serif; color: #222; z-index: 1000; }
+.error-panel .error-title { margin: 0 0 6px; font-weight: bold; }
+.error-panel .muted { margin: 0 0 10px; color: #777; font-size: 13px; }
+.error-panel .error-reload { background: #ffcc33; color: #222; border: none; border-radius: 6px; padding: 6px 14px; font-weight: bold; font-family: inherit; cursor: pointer; }
+.map .error-panel { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); margin: 0; z-index: 1200; }

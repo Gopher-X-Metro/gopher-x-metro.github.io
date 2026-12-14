@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./Fetch.ts";
+
 namespace Data {
     /* Public */
 
@@ -11,9 +13,12 @@ namespace Data {
             await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
             data = await getJSON("/calendar.json");
         }
-        data?.calendar.forEach((element: { service_id: string; }) => calendar.set(element.service_id, element));
-        data?.dates.forEach((element: { service_id: string; date: string; exception_type: string }) => 
-            exceptions.set(element.service_id + "|" + element.date, element.exception_type));
+        // A missing or half-written calendar leaves every route inactive until the next load, instead of throwing
+        if (Array.isArray(data?.calendar))
+            data.calendar.forEach((element: { service_id: string; }) => element && calendar.set(element.service_id, element));
+        if (Array.isArray(data?.dates))
+            data.dates.forEach((element: { service_id: string; date: string; exception_type: string }) =>
+                element && exceptions.set(element.service_id + "|" + element.date, element.exception_type));
     }
 
     /* API */
@@ -36,7 +41,8 @@ namespace Data {
      * @param routeId ID of the route
      */
     export async function getTrips(routeId: string) : Promise<any> {
-        return (await getRoute(routeId))?.trips ?? [];
+        const trips = (await getRoute(routeId))?.trips;
+        return Array.isArray(trips) ? trips : [];
     }
     /**
      * Gets the route data of a route
@@ -44,7 +50,7 @@ namespace Data {
      */
     export async function getRoutes(routeId: string) : Promise<any> {
         const route = await getRoute(routeId);
-        return route ? [route.route] : [];
+        return route?.route ? [route.route] : [];
     }
     /**
      * Gets the points of a shape as [lat, lon] pairs in order
@@ -53,8 +59,9 @@ namespace Data {
     export async function getShapes(shapeId: string) : Promise<Array<[number, number]>> {
         if (!shapes.has(shapeId)) {
             const points = await getJSON("/shapes/" + shapeId + ".json");
-            if (!points) return []; // not cached, so the next load tries again
-            shapes.set(shapeId, points);
+            // A failed or malformed shape leaves its route without a line, not the map broken
+            if (!Array.isArray(points)) return []; // not cached, so the next load tries again
+            shapes.set(shapeId, points.filter((point: any) => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1]))));
         }
         return shapes.get(shapeId);
     }
@@ -93,7 +100,7 @@ namespace Data {
      */
     async function getJSON(file: string, throwOnError = false) : Promise<any> {
         try {
-            const response = await fetch(DATA_URL + file);
+            const response = await fetchWithTimeout(DATA_URL + file);
             return response.ok && response.headers.get("content-type")?.includes("json") ? await response.json() : undefined;
         } catch (e) {
             if (throwOnError) throw e;

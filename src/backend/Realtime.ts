@@ -7,7 +7,9 @@ namespace Realtime {
      * @returns list of routes data
      */
     export async function getRoutes() : Promise<Array<any>> {
-        return await getCachedJSON("https://svc.metrotransit.org/nextrip/routes", 10 * 60 * 1000);
+        const data = await getCachedJSON("https://svc.metrotransit.org/nextrip/routes", 10 * 60 * 1000);
+        // A failed or malformed answer is no routes, not a crash in every caller
+        return Array.isArray(data) ? data.filter(route => route && typeof route === "object") : [];
     }
     /**
      * Gets the specific route if its running
@@ -15,7 +17,7 @@ namespace Realtime {
      * @returns route data
      */
     export async function getRoute(routeId: string) : Promise<any> {
-        return (await getRoutes())?.find(route => route.route_id === routeId);
+        return (await getRoutes()).find(route => route.route_id === routeId);
     }
     /**
      * Gets the data of the specific stop
@@ -23,7 +25,8 @@ namespace Realtime {
      * @returns the stop data
      */
     export async function getStop(stopId: string) : Promise<any> {
-        return await getCachedJSON("https://svc.metrotransit.org/nextrip/"+stopId, 10000)
+        const data = await getCachedJSON("https://svc.metrotransit.org/nextrip/"+stopId, 10000)
+        return data && typeof data === "object" ? data : undefined;
     }
     /**
      * Gets the current vehicles running on the route
@@ -34,8 +37,11 @@ namespace Realtime {
         
         // Check if University Route
         if (Object.keys(Peak.UNIVERSITY_ROUTES).includes(routeId)) {
-            let json = ((await getRealtimeGTFSUniversity())?.vehicles ?? [])
-            .filter(vehicle => Peak.UNIVERSITY_ROUTES[routeId] === vehicle.routeID || Peak.NIGHT_ROUTES[routeId] === vehicle.routeID)
+            const feed = await getRealtimeGTFSUniversity();
+            // No answer from the campus feed: undefined, so the map keeps the buses' last known places
+            if (!Array.isArray(feed?.vehicles)) return undefined;
+            let json = feed.vehicles
+            .filter((vehicle: any) => vehicle && (Peak.UNIVERSITY_ROUTES[routeId] === vehicle.routeID || Peak.NIGHT_ROUTES[routeId] === vehicle.routeID))
             // Buses without a trip are parked or heading to the garage, not carrying riders
             .filter(vehicle => vehicle.tripID && !vehicle.hidden && !atGarage(vehicle.lat, vehicle.lng)
                 && hasPosition(vehicle.lat, vehicle.lng, vehicle.positionUpdated)
@@ -66,8 +72,12 @@ namespace Realtime {
     }
     async function fetchMetroVehicles(routeId: string) : Promise<any> {
         const json = await getJSON("https://svc.metrotransit.org/nextrip/vehicles/" + routeId);
+        // A failed or malformed answer is undefined so the map keeps the last known positions; an empty
+        // list is a real answer (no buses running on the route)
+        if (!Array.isArray(json)) return undefined;
         // The feed includes parked buses at latitude/longitude 0 with no location time; they aren't positions
-        return (json ?? [])
+        return json
+            .filter((vehicle: any) => vehicle && typeof vehicle === "object")
             .filter((vehicle: any) => hasPosition(vehicle.latitude, vehicle.longitude, vehicle.location_time))
             .map((vehicle: any) => ({ ...vehicle, timestamp: vehicle.location_time }));
     }

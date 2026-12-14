@@ -105,7 +105,16 @@ namespace Routes {
             const route = routes.get(routeId)
             if (!route) return;
 
-            for (const info of (await Realtime.getVehicles(routeId)) ?? []) {
+            const infos = await Realtime.getVehicles(routeId);
+            // No answer (Metro Transit or Peak down): keep the buses at their last known places, dimmed,
+            // rather than clearing the map
+            if (infos === undefined) {
+                route.getVehicles().forEach(vehicle => vehicle.setFeedStale(true));
+                return;
+            }
+            route.getVehicles().forEach(vehicle => vehicle.setFeedStale(false));
+
+            for (const info of infos) {
                 // Vehicles belong to their route: a campus bus that switches routes gets a new marker on the new one
                 let vehicle = route.getVehicles().get(info.trip_id);
                 if (!vehicle) {
@@ -389,13 +398,25 @@ namespace Routes {
         // Each stop is its own request, so only the ones on screen are asked about
         // Campus-only stops get their times from Peak Transit with their route (see loadPeakStops)
         if (!inView(stop) || stop.getId().startsWith("peak-")) return;
-        const response = await Realtime.getStop(stop.getId());
-        if (!response?.departures) return;
-        const departures = await Live.withCampusTimes(response);
-        stop.clearDepartures();
-        for (const departure of departures)
-            stop.addDeparture(departure.route_id, departure.trip_id, departure.departure_text, departure.direction_text, departure.description, departure.departure_time, departure.actual);
-        stop.updateWindow();
+        try {
+            const response = await Realtime.getStop(stop.getId());
+            // No answer: keep the times already on screen and say how old they are, instead of an empty stop
+            if (!response?.departures) {
+                stop.setDeparturesStale(true);
+                stop.updateWindow();
+                return;
+            }
+            const departures = await Live.withCampusTimes(response);
+            stop.clearDepartures();
+            for (const departure of departures)
+                stop.addDeparture(departure.route_id, departure.trip_id, departure.departure_text, departure.direction_text, departure.description, departure.departure_time, departure.actual);
+            stop.setDeparturesStale(false);
+            stop.updateWindow();
+        } catch (e) {
+            console.error(`Failed to refresh departures for stop ${stop.getId()}:`, e);
+            stop.setDeparturesStale(true);
+            stop.updateWindow();
+        }
     }
 }
 

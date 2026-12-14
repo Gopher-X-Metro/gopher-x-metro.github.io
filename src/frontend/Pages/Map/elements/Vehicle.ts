@@ -102,11 +102,22 @@ class Vehicle extends InfoWindowElement {
         }
     }
     /**
+     * Marks the live feed as failed: the bus stays at its last known place, dimmed, which is more use
+     * to a rider than an empty map
+     * @param stale whether the last positions request failed
+     */
+    public setFeedStale(stale: boolean) : void {
+        if (this.feedStale === stale) return;
+        this.feedStale = stale;
+        this.windowUpdated = 0;
+        this.updateWindow();
+    }
+    /**
      * Dims stale vehicles and refreshes the info window while it is open
      */
     public updateWindow() {
         const stale = (this.getLastUpdated() ?? 0) > STALE_SECONDS;
-        (this.marker as L.Marker).setOpacity(stale ? 0.4 : 1);
+        (this.marker as L.Marker).setOpacity(stale ? 0.4 : this.feedStale ? 0.55 : 1);
 
         if (!this.infoWindow?.isVisible()) {
             this.windowUpdated = 0;
@@ -185,6 +196,8 @@ class Vehicle extends InfoWindowElement {
             lines.push(info.APCPercentage >= 90 ? "Crowded (standing room only)" : info.APCPercentage >= 50 ? "Some seats open" : "Plenty of seats");
 
         const age = Math.round(this.getLastUpdated() ?? 0);
+        // The feed is down, so this is the last place we saw the bus, not where it is now
+        if (this.feedStale) lines.push("live positions couldn't refresh; last known place");
         lines.push(age > STALE_SECONDS 
             ? `Location may be out of date (${Math.round(age / 60)} min old)` 
             : `Location updated ${age < 5 ? "just now" : age + "s ago"}`);
@@ -321,6 +334,7 @@ class Vehicle extends InfoWindowElement {
     private dot: HTMLDivElement;
     private prediction: Predictions.Prediction | undefined;
     private updatedTimestamp: number | undefined;
+    private feedStale = false;
     private positionTimestamp : number | undefined;
     private arrowImg: HTMLImageElement | null = null;
     private arrowCont: HTMLDivElement;
