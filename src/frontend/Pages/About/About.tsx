@@ -46,6 +46,8 @@ function About({ hidden, setPage }) {
                 <ul className="about-text about-links">
                     <li><a href="https://campusmaps.umn.edu/" target="_blank" rel="noreferrer">UMN Campus Bus Map</a>: official campus maps, buildings and bus routes</li>
                     <li><a href="https://umn.rider.peaktransit.com" target="_blank" rel="noreferrer">GopherTrip Map</a>: the University's own live campus bus tracker</li>
+                    <li><a href="https://transitapp.com" target="_blank" rel="noreferrer">Transit</a>: buses and trains everywhere, Metro Transit included</li>
+                    <li><a href="https://www.metrotransit.org/trip-planner" target="_blank" rel="noreferrer">Metro Transit Trip Planner</a>: the official timetable for a Metro Transit trip</li>
                 </ul>
 
                 <h2 className="alerts-heading">Feedback</h2>
@@ -79,8 +81,13 @@ function About({ hidden, setPage }) {
                 <h2 className="alerts-heading">Credits</h2>
                 <p className="about-text">
                     Built in 2024 by Adam, Ken (<a href="https://kennedyjohnson.github.io/" target="_blank" rel="noreferrer">portfolio</a>), Riley, Will, Babacar, Alex, Mike, Andy and Avi. Revived in 2026 and maintained by Ken.
-                    Live data from Metro Transit and Peak Transit. Map data © OpenStreetMap contributors.
                 </p>
+                <ul className="about-text about-links">
+                    <li><a href="https://leafletjs.com/" target="_blank" rel="noreferrer">Leaflet</a> (BSD-2-Clause) draws the map, with a <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a> basemap from <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a>.</li>
+                    <li>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> (ODbL). Address search by <a href="https://photon.komoot.io/" target="_blank" rel="noreferrer">Photon</a> (komoot).</li>
+                    <li>Live data from <a href="https://www.metrotransit.org/" target="_blank" rel="noreferrer">Metro Transit</a> and <a href="https://umn.rider.peaktransit.com/" target="_blank" rel="noreferrer">UMN Peak Transit</a>, read as <a href="https://gtfs.org/documentation/schedule/reference/" target="_blank" rel="noreferrer">GTFS</a> and <a href="https://gtfs.org/documentation/realtime/reference/" target="_blank" rel="noreferrer">GTFS-Realtime</a>. Weather from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.</li>
+                    <li>Built with <a href="https://react.dev/" target="_blank" rel="noreferrer">React</a>, <a href="https://vite.dev/" target="_blank" rel="noreferrer">Vite</a> and <a href="https://chakra-ui.com/" target="_blank" rel="noreferrer">Chakra UI</a>.</li>
+                </ul>
             </div>
         </div>
     );
