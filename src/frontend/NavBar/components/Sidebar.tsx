@@ -15,7 +15,7 @@ function isGameDaySaturday() : boolean {
     return today.getDay() === 6 && today >= start && today <= end;
 }
 
-export default function SideBar() {
+export default function SideBar({ setPage, isMobile }: { setPage: (page: string) => void, isMobile: boolean }) {
     const [_, forceReload] = useState(0);
     const [routes, setRoutes] = useState(new Map<string, string>());
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -104,6 +104,19 @@ export default function SideBar() {
 
             {/* inert while closed: the 0-width sidebar is still in the DOM, so keep Tab and screen readers out of it */}
             <div id="nav-bar" className={sidebarOpen ? 'sidebar open' : 'sidebar'} inert={!sidebarOpen}>
+                {isMobile && (
+                    <>
+                        <h3 className="sidebar-heading">Pages</h3>
+                        <div className="sidebar-pages">
+                            {[["schedules", "Schedules"], ["alerts", "Bus Alerts"], ["about", "About"]].map(([page, label]) => (
+                                <button key={page} type="button" onClick={() => { setSidebarOpen(false); setPage(page); }}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </>
+                )}
+
                 {[["Campus buses", true], ["Metro Transit", false]].map(([title, campus]) => (
                     <React.Fragment key={title as string}>
                         <h3 className="sidebar-heading">{title}</h3>

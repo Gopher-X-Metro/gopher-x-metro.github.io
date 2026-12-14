@@ -94,7 +94,7 @@ export default function Schedules({ hidden, setPage, initialRouteId }: { hidden:
             <div className="schedules-controls">
                 <Menu.Root>
                     <Menu.Trigger asChild>
-                        <Button bg="#EDF2F7" color="#1A202C" fontWeight="semibold" fontSize="md" _hover={{ bg: "#E2E8F0" }} _expanded={{ bg: "#CBD5E0" }}>
+                        <Button bg="#EDF2F7" color="#1A202C" fontWeight="semibold" fontSize="md" _hover={{ bg: "#E2E8F0" }} _expanded={{ bg: "#CBD5E0" }} aria-label={`Route: ${name}`}>
                             {name} <FiChevronDown />
                         </Button>
                     </Menu.Trigger>
@@ -110,9 +110,7 @@ export default function Schedules({ hidden, setPage, initialRouteId }: { hidden:
                 </Menu.Root>
             </div>
 
-            <h2 className="schedules-title">{name}</h2>
-
-            {schedule === undefined && <p className="schedules-note">Loading…</p>}
+            {schedule === undefined && <p className="schedules-note" role="status">Loading…</p>}
 
             {schedule === null && CAMPUS_ONLY[routeId] && (
                 <section className="schedule-day">

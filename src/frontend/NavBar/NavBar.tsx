@@ -7,7 +7,6 @@ import {
 import TitleBar from './components/TitleBar.tsx';
 import { centerMap, getMap } from 'src/frontend/Pages/Map/Map';
 import SideBar from './components/Sidebar.tsx';
-import ResponsiveDropdown from './components/MobileDropdown.tsx';
 import { YELLOW_BUTTON } from './buttonStyle.ts';
 
 /**
@@ -17,7 +16,7 @@ export default function NavBar({ setPage, isMobile }) {
     return (
         <div id="title-bar">
             <HStack paddingX={4} paddingY={3} gap={4} width="100%" flexWrap="nowrap" className="items-center justify-content">
-                <SideBar />
+                <SideBar setPage={setPage} isMobile={isMobile} />
 
                 <Box>
                     <button type="button" aria-label="Back to the map, centered on campus" onClick={() => { setPage("map"); centerMap(getMap()); }}>
@@ -26,10 +25,8 @@ export default function NavBar({ setPage, isMobile }) {
                 </Box>
                 <div className="flex-grow"/>
 
-                {/*Display NavBar buttons or drop-down menu depending if the user is on mobile or not*/}
-                {isMobile ? (
-                    <ResponsiveDropdown setPage={setPage} isMobile={isMobile} />
-                ) : (
+                {/* On phones the page links live in the route menu, so there is a single header menu */}
+                {!isMobile && (
                     <div className="flex flex-row gap-2 max-lg:hidden ">
 
                         <Button {...YELLOW_BUTTON} onClick={() => setPage("schedules")}>

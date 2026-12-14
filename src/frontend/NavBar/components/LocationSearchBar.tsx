@@ -56,10 +56,10 @@ export default function LocationSearchBar({ map, isMobile }: { map: L.Map | null
 
     return (
         <div ref={container}
-             className={"absolute z-[1000] left-1/2 -translate-x-1/2 " + (isMobile ? "bottom-[30px] w-[90%]" : "top-[calc(var(--header-h,80px)+2px)]")}>
+             className={"absolute z-[1000] " + (isMobile ? "left-[10px] right-[10px] bottom-[32px]" : "left-1/2 -translate-x-1/2 top-[calc(var(--header-h,80px)+2px)]")}>
             <input id="location-search-bar"
                    className={"location-search-bar"}
-                   style={isMobile ? { margin: 0, width: "100%" } : undefined}
+                   style={isMobile ? { margin: 0, width: "100%", height: "44px" } : undefined}
                    type="text"
                    placeholder="Search for a place"
                    value={query}

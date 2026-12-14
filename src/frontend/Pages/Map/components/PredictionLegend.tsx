@@ -9,9 +9,11 @@ const hasMetroRoute = () => [...RouteURL.getRoutes()].some(id => !(id in Peak.UN
 /**
  * Toggle and legend for the predicted-late dots on buses, drawn from past runs of each trip
  */
-export default function PredictionLegend() {
+export default function PredictionLegend({ isMobile = false }: { isMobile?: boolean }) {
     const [shown, setShown] = useState(Predictions.isShown());
     const [metro, setMetro] = useState(hasMetroRoute);
+    // On phones the legend starts tucked behind a small button so the map stays visible
+    const [open, setOpen] = useState(false);
     useEffect(() => RouteURL.addListener(() => setMetro(hasMetroRoute())), []);
     const toggle = () => {
         Predictions.setShown(!shown);
@@ -19,12 +21,25 @@ export default function PredictionLegend() {
     };
 
     if (!metro) return null;
+    if (isMobile && !open) return (
+        <div className="prediction-legend mobile collapsed">
+            <button type="button" className="legend-toggle" aria-expanded="false" onClick={() => setOpen(true)}>
+                Predicted late <span aria-hidden="true">▾</span>
+            </button>
+        </div>
+    );
     return (
-        <div className="prediction-legend">
-            <label>
-                <input type="checkbox" checked={shown} onChange={toggle}/>
-                <strong>Predicted late</strong>
-            </label>
+        <div className={"prediction-legend" + (isMobile ? " mobile" : "")}>
+            <div className="legend-head">
+                <label>
+                    <input type="checkbox" checked={shown} onChange={toggle}/>
+                    <strong>Predicted late</strong>
+                </label>
+                {isMobile && (
+                    <button type="button" className="legend-collapse" aria-label="Hide legend" title="Hide legend"
+                            onClick={() => setOpen(false)}>×</button>
+                )}
+            </div>
             {shown && <ul>
                 <li><span className="legend-dot predict-on-time"/>Usually on time</li>
                 <li><span className="legend-dot predict-late"/>Often 5+ min late</li>
