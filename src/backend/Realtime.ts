@@ -37,7 +37,10 @@ namespace Realtime {
             let json = ((await getRealtimeGTFSUniversity())?.vehicles ?? [])
             .filter(vehicle => Peak.UNIVERSITY_ROUTES[routeId] === vehicle.routeID || Peak.NIGHT_ROUTES[routeId] === vehicle.routeID)
             // Buses without a trip are parked or heading to the garage, not carrying riders
-            .filter(vehicle => vehicle.tripID && !vehicle.hidden && !atGarage(vehicle.lat, vehicle.lng));
+            .filter(vehicle => vehicle.tripID && !vehicle.hidden && !atGarage(vehicle.lat, vehicle.lng)
+                && hasPosition(vehicle.lat, vehicle.lng, vehicle.positionUpdated)
+                // Peak keeps old records around; a bus that hasn't reported in minutes isn't there anymore
+                && Date.now() / 1000 - Number(vehicle.positionUpdated) < 300);
 
             json.forEach(vehicle => {
                 // Keyed by bus, since trip IDs aren't unique between campus buses
@@ -63,8 +66,10 @@ namespace Realtime {
     }
     async function fetchMetroVehicles(routeId: string) : Promise<any> {
         const json = await getJSON("https://svc.metrotransit.org/nextrip/vehicles/" + routeId);
-        json?.forEach(vehicle => { vehicle.timestamp = vehicle.location_time; });
-        return json;
+        // The feed includes parked buses at latitude/longitude 0 with no location time; they aren't positions
+        return (json ?? [])
+            .filter((vehicle: any) => hasPosition(vehicle.latitude, vehicle.longitude, vehicle.location_time))
+            .map((vehicle: any) => ({ ...vehicle, timestamp: vehicle.location_time }));
     }
     /**
      * Gets the fetched data of the university busses
@@ -83,6 +88,21 @@ namespace Realtime {
     /** If a position is inside the campus bus garage */
     function atGarage(lat: number, lng: number) : boolean {
         return lat >= GARAGE.south && lat <= GARAGE.north && lng >= GARAGE.west && lng <= GARAGE.east;
+    }
+
+    // Every route on this site runs inside Minnesota
+    const MINNESOTA = { south: 43.4, north: 49.5, west: -97.6, east: -89.0 };
+
+    /**
+     * Whether a reported position is usable: inside Minnesota, with a real update time
+     * (both feeds include placeholders at latitude/longitude 0 and time 0)
+     */
+    function hasPosition(lat: any, lng: any, time: any) : boolean {
+        const [latitude, longitude, updated] = [Number(lat), Number(lng), Number(time)];
+        return Number.isFinite(latitude) && Number.isFinite(longitude) && Number.isFinite(updated)
+            && latitude >= MINNESOTA.south && latitude <= MINNESOTA.north
+            && longitude >= MINNESOTA.west && longitude <= MINNESOTA.east
+            && updated > 0;
     }
 
     const PEAK_POLL_MS = 2000;
