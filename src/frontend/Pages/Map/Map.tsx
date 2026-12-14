@@ -267,11 +267,14 @@ export default function MapPage({ hidden, setPage, isMobile }) {
         if (mapDiv.current && !map) {
             const leafletMap = L.map(mapDiv.current, {
                 zoomControl: false,
+                attributionControl: false,
                 // Keeps the map on the Twin Cities metro, where these routes run
                 maxBounds: TWIN_CITIES,
                 maxBoundsViscosity: 1,
                 minZoom: 10,
             }).setView(UMNLocation, defaultZoom);
+            // Data attribution only; dropping Leaflet's own prefix keeps it to one line on phones
+            L.control.attribution({ prefix: false }).addTo(leafletMap);
             L.control.zoom({ position: "bottomright" }).addTo(leafletMap);
             addBasemap(leafletMap).then((cleanup) => { basemapCleanup.current = cleanup; });
             setMap(leafletMap);
@@ -318,10 +321,10 @@ export default function MapPage({ hidden, setPage, isMobile }) {
                 {/* One broken panel shouldn't take the map down with it */}
                 <ErrorBoundary label="The map's panels">
                     <LocationSearchBar map={map} isMobile={isMobile}/>
-                    <CenterButton map={map}/>
                     <AlertBanner/>
                     <NearbyPanel map={map} isMobile={isMobile}/>
-                    <PredictionLegend/>
+                    <PredictionLegend isMobile={isMobile}/>
+                    <CenterButton map={map}/>
                 </ErrorBoundary>
             </div>
         </div>

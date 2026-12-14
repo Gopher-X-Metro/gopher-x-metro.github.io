@@ -10,7 +10,7 @@ const FAQ: [string, React.ReactNode][] = [
     ["What can I track?",
         "Every campus bus (routes 120–126, plus the football shuttle on game days), and any Metro Transit bus or light rail line. Campus bus locations refresh every couple of seconds and Metro every few seconds. Buses whose location hasn't updated in over two minutes are faded out."],
     ["How do I add a route that isn't in the menu?",
-        "Open the route menu (☰) and type the route number into \"Add a route\" at the bottom."],
+        "Open the menu (☰) and type the route number into \"Add a route\" at the bottom."],
     ["How do I find stops near me?",
         "Tap \"Stops near me\" for the closest stops, when the next buses leave, and how long the walk is. Tap the star on a stop to keep it at the top of that list, or the bell next to a departure to get a notification 5 minutes before it leaves."],
     ["What does tapping a bus show?",

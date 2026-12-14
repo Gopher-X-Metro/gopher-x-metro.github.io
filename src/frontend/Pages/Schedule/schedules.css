@@ -1,32 +1,31 @@
-.schedules-page { max-width: 720px; margin: 0 auto; padding: 16px; font-family: Arial, sans-serif; color: #222; }
-.schedules-controls { display: flex; flex-wrap: wrap; gap: 10px; }
-.schedules-title { font-size: 24px; font-weight: bold; color: #7a0019; margin: 16px 0 8px; }
-.schedule-day { margin-top: 18px; }
+.schedules-page { max-width: 720px; margin: 0 auto; padding: 16px 16px 28px; font-family: Arial, sans-serif; color: #222; }
+.schedules-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.schedules-controls button { min-height: 40px; }
+.schedule-day { margin-top: 20px; }
 .schedule-day h2 { font-size: 18px; font-weight: bold; border-bottom: 2px solid #ffcc33; padding-bottom: 4px; margin-bottom: 8px; }
-.schedule-direction { margin: 10px 0 14px; }
-.schedule-direction h3 { font-weight: bold; font-size: 15px; margin-bottom: 4px; }
+.schedule-direction { margin: 12px 0 16px; }
+.schedule-direction h3 { font-weight: bold; font-size: 15px; line-height: 1.35; margin-bottom: 4px; }
 .schedule-direction h3 span { font-weight: normal; color: #555; }
 .schedule-direction table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.schedule-direction td { padding: 5px 8px; border-bottom: 1px solid #eee; }
+.schedule-direction td { padding: 7px 8px; border-bottom: 1px solid #eee; line-height: 1.35; }
 .schedule-direction td:last-child { text-align: right; color: #444; white-space: nowrap; }
-.schedules-note { color: #666; font-size: 13px; margin: 10px 0; }
+.schedules-note { color: #666; font-size: 13px; line-height: 1.45; margin: 10px 0; }
 .schedules-note a { color: #0053a0; text-decoration: underline; }
 
 /* Shared page layout */
 .schedules-page-wrap { min-height: 100%; background: #fafafa; }
-.page-header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px; background: #7a0019; color: #fff; padding: 12px 16px; font-family: Arial, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.page-header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px; background: #7a0019; color: #fff; padding: 10px 16px; font-family: Arial, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
 .page-header h1 { font-size: 20px; font-weight: bold; color: #ffcc33; margin: 0; }
-.page-back { background: rgba(255,255,255,.15); color: #fff; font-weight: bold; border-radius: 8px; padding: 6px 12px; font-size: 14px; }
+.page-back { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; background: rgba(255,255,255,.15); color: #fff; font-weight: bold; border-radius: 8px; padding: 6px 12px; font-size: 14px; }
 .page-back:hover { background: rgba(255,255,255,.25); }
-.schedules-title { font-size: 22px; }
-.about-lead { font-size: 16px; line-height: 1.5; margin: 8px 0 4px; }
-.about-text { font-size: 15px; line-height: 1.5; margin: 0 0 10px; }
+.about-lead { font-size: 16px; line-height: 1.6; margin: 8px 0 4px; }
+.about-text { font-size: 15px; line-height: 1.6; margin: 0 0 10px; }
 .about-links { list-style: disc; padding-left: 20px; }
-.about-links li { margin: 4px 0; }
-.alerts-heading { font-size: 18px; font-weight: bold; border-bottom: 2px solid #ffcc33; padding-bottom: 4px; margin: 14px 0 6px; }
+.about-links li { margin: 5px 0; }
+.alerts-heading { font-size: 18px; font-weight: bold; border-bottom: 2px solid #ffcc33; padding-bottom: 4px; margin: 18px 0 6px; }
 .schedules-page a, .about-lead a, .about-text a { color: #0053a0; text-decoration: underline; }
-.faq > div { margin: 10px 0 14px; }
-.faq dt { font-weight: bold; font-size: 15px; }
-.faq dd { font-size: 14px; color: #444; line-height: 1.5; margin: 2px 0 0; }
+.faq > div { margin: 12px 0 16px; }
+.faq dt { font-weight: bold; font-size: 15px; line-height: 1.4; }
+.faq dd { font-size: 15px; color: #333; line-height: 1.55; margin: 3px 0 0; }
 
 .campus-stops { margin: 4px 0 12px 20px; list-style: decimal; line-height: 1.7; }

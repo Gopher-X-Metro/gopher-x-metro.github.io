@@ -52,7 +52,7 @@ export default function Alerts({ hidden, setPage }) {
             <section className="alerts-section">
                 <h2 className="alerts-heading">Campus Buses</h2>
                 <p className="schedules-note">Notices from University Parking & Transportation Services in the last 30 days, newest first.</p>
-                {campus === undefined && <p className="schedules-note">Loading…</p>}
+                {campus === undefined && <p className="schedules-note" role="status">Loading…</p>}
                 {campus?.length === 0 && <p className="schedules-note">No campus bus notices in the last 30 days.</p>}
                 <ul>{campus?.map(alert => card(alert, "Posted " + date(alert.created)))}</ul>
                 <a className="alerts-link" href="https://umn.rider.peaktransit.com" target="_blank" rel="noreferrer">Campus rider site</a>
@@ -61,7 +61,7 @@ export default function Alerts({ hidden, setPage }) {
             <section className="alerts-section">
                 <h2 className="alerts-heading">Metro Transit</h2>
                 <p className="schedules-note">Alerts in effect now for the routes on this site.</p>
-                {metro === undefined && <p className="schedules-note">Loading…</p>}
+                {metro === undefined && <p className="schedules-note" role="status">Loading…</p>}
                 {metro?.length === 0 && <p className="schedules-note">No active alerts for these routes.</p>}
                 <ul>{metro?.map(alert => card(alert, alert.end ? "Until " + date(alert.end) : alert.start ? "Since " + date(alert.start) : ""))}</ul>
                 <a className="alerts-link" href="https://www.metrotransit.org/routes-services/closures" target="_blank" rel="noreferrer">All Metro Transit closures and detours</a>
