@@ -502,6 +502,51 @@ body.mobile .leaflet-control-zoom { display: none; }
 .nearby-body .refresh { font-size: 18px; padding: 0 6px; }
 .nearby-body .muted, .vehicle-popup .muted { color: #777; font-size: 12px; }
 .nearby-body .legend { margin-top: 8px; }
+
+/* The panel's two tabs: Nearby and Plan */
+.panel-tabs { display: flex; gap: 6px; align-items: center; }
+.panel-tabs .tab { background: #fff; color: #7a0019; font-weight: bold; border-radius: 20px; padding: 7px 12px; font-size: 14px; box-shadow: var(--ctl-shadow); }
+.panel-tabs .tab[aria-pressed="true"] { background: #ffcc33; }
+.panel-tabs .nearby-close { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #7a0019; font-size: 15px; line-height: 1; box-shadow: var(--ctl-shadow); }
+.nearby-panel.mobile .panel-tabs .tab { font-size: 13px; padding: 6px 10px; }
+.nearby-panel.mobile .panel-tabs .nearby-close { width: 30px; height: 30px; }
+
+/* Plan: destination, arrival time, and the trips that get there */
+.plan-field { position: relative; margin: 0 0 8px; }
+.plan-field label { display: block; font-size: 11px; font-weight: bold; letter-spacing: .04em; text-transform: uppercase; color: #7a0019; margin-bottom: 3px; }
+.plan-field input { width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 8px; padding: 8px 10px; font-size: 16px; background: #fafafa; color: #222; }
+.plan-field input:focus { outline: 2px solid #ffcc33; border-color: #e0b000; }
+.plan-time { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "label label" "time go"; gap: 4px 8px; align-items: center; }
+.plan-time label { grid-area: label; margin-bottom: 0; }
+.plan-time input { grid-area: time; width: 132px; }
+.plan-go { grid-area: go; background: #7a0019; color: #fff; font-weight: bold; border-radius: 8px; padding: 9px 12px; font-size: 14px; }
+.plan-go:disabled { opacity: .5; cursor: default; }
+.plan-suggestions { position: absolute; z-index: 1200; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; background: #fff; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.2); max-height: 220px; overflow-y: auto; }
+.plan-suggestions li button { display: block; width: 100%; text-align: left; padding: 7px 8px; border-radius: 6px; font-size: 13px; color: #222; }
+.plan-suggestions li button:hover { background: #fff4d6; }
+.plan-suggestions li span { color: #6b7280; font-size: 12px; }
+.plan-origin { font-size: 12px; color: #555; margin: 0 0 8px; }
+.plan-results { margin-top: 2px; }
+.plan-warn { font-size: 13px; color: #5c3900; background: #fff4e0; border-radius: 6px; padding: 7px 9px; margin: 6px 0; }
+.plan-options { list-style: none; margin: 6px 0 0; padding: 0; }
+.plan-options li { border-top: 1px solid #eee; padding: 8px 0; }
+.plan-option-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-options .chip { color: #fff; font-weight: bold; font-size: 11px; border-radius: 4px; padding: 1px 6px; min-width: 34px; text-align: center; }
+.plan-leave { font-weight: bold; font-size: 14px; color: #7a0019; }
+.plan-arrive { margin-left: auto; font-size: 13px; font-weight: bold; color: #2e7d32; }
+.plan-arrive.late { color: #b00020; }
+.plan-legs { font-size: 12px; color: #555; margin: 3px 0 0; line-height: 1.4; }
+.plan-note { font-size: 12px; margin: 8px 0 0; }
+/* Arrival at the destination beside a departure */
+.departures .eta { font-size: 12px; font-weight: bold; color: #2e7d32; white-space: nowrap; }
+.departures .eta.late { color: #b00020; }
+.stop-popup-eta { font-size: 12px; color: #2e7d32; }
+/* Phones: the plan sheet keeps its height, so results scroll instead of moving the form */
+.nearby-panel.mobile.planning { max-height: 72%; }
+.nearby-panel.mobile.planning .plan-body { height: min(52vh, 420px); display: flex; flex-direction: column; }
+.nearby-panel.mobile.planning .plan-body .plan { display: flex; flex-direction: column; min-height: 0; }
+.nearby-panel.mobile.planning .plan-results { flex: 1; overflow-y: auto; }
+
 .stop-row { border-top: 1px solid #eee; padding: 8px 0; }
 .stop-head { display: flex; justify-content: space-between; gap: 8px; }
 .stop-name { text-align: left; font-weight: bold; font-size: 14px; }
