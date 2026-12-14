@@ -1,6 +1,7 @@
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import Realtime from "src/backend/Realtime.ts";
 import Peak from "src/backend/Peak.ts";
+import Itinerary from "src/backend/Itinerary.mjs";
 import { getCachedFeed, getCachedJSON } from "src/backend/Fetch.ts";
 
 /**
@@ -447,8 +448,7 @@ namespace Live {
      * @param meters distance in meters
      */
     export function walkMinutes(meters: number) : number {
-        // Street paths run ~30% longer than a straight line; walking is ~80 m per minute
-        return Math.max(1, Math.round(meters * 1.3 / 80));
+        return Itinerary.walkMinutes(meters);
     }
 
     /* Private */

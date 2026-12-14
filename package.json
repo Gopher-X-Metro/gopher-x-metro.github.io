@@ -21,6 +21,7 @@
     "build": "vite build",
     "knip": "knip",
     "gtfs": "node scripts/build-gtfs.mjs",
+    "test-itinerary": "node scripts/test-itinerary.mjs",
     "preview": "vite preview",
     "build-buildings": "node scripts/build-campus-buildings.mjs",
     "verify-live": "node scripts/verify-live.mjs"
