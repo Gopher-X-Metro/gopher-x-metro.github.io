@@ -33,6 +33,13 @@ namespace Live {
         alerts: string[];
     }
 
+    export interface StopInfo {
+        id: string;
+        name: string;
+        lat: number;
+        lng: number;
+    }
+
     export interface Alert {
         id: string;
         header: string;
@@ -63,6 +70,19 @@ namespace Live {
     export async function getStopName(stopId: string) : Promise<string | undefined> {
         if (!stopNames) stopNames = new Map((await getStops()).map(stop => [stop[0], stop[1]]));
         return stopNames.get(stopId);
+    }
+
+    /**
+     * Gets a stop's name and location without a departures request
+     * @param stopId Metro Transit stop ID, or "peak-<id>" for a campus stop
+     */
+    export async function getStopInfo(stopId: string) : Promise<StopInfo | undefined> {
+        if (stopId.startsWith("peak-")) {
+            const peak = await getPeakStop(Number(stopId.slice(5)));
+            return peak ? { id: stopId, name: peak.name, lat: peak.lat, lng: peak.lng } : undefined;
+        }
+        const stop = (await getStops()).find(candidate => candidate[0] === stopId);
+        return stop ? { id: stopId, name: stop[1], lat: stop[2], lng: stop[3] } : undefined;
     }
 
     /**
@@ -247,22 +267,37 @@ namespace Live {
         const place = data?.stops?.[0];
         const campus = [...new Set(departures.map(d => d.route_id as string))].filter(id => Peak.UNIVERSITY_ROUTES[id]);
         if (!place || !campus.length) return departures;
-        const now = Date.now() / 1000;
         let result = departures;
         for (const routeId of campus) {
             const arrivals = await getCampusArrivals(routeId, place.latitude, place.longitude);
             if (!arrivals.length) continue;
             const mine = result.filter(d => d.route_id === routeId);
             // The next buses take the live times; timetable trips after them stay as they are
-            const live = arrivals.slice(0, mine.length).map((time, i) => {
-                const minutes = Math.round((time - now) / 60);
-                return { ...mine[i], departure_time: time, actual: true, departure_text: minutes <= 0 ? "Due" : minutes + " Min" };
-            });
+            const live = arrivals.slice(0, mine.length).map((time, i) => ({
+                ...mine[i], departure_time: time, actual: true, departure_text: departureText(time),
+            }));
             const last = live[live.length - 1].departure_time;
             const later = mine.slice(live.length).filter(d => d.departure_time > last + 180);
             result = [...result.filter(d => d.route_id !== routeId), ...live, ...later];
         }
         return result === departures ? departures : [...result].sort((a, b) => a.departure_time - b.departure_time);
+    }
+
+    /**
+     * Upcoming live arrivals at a campus stop from Peak Transit, for the routes given
+     * @param stopId    Peak Transit stop ID
+     * @param routeIds  route numbers, like "121"
+     */
+    export async function getPeakStopDepartures(stopId: number, routeIds: string[]) : Promise<Departure[]> {
+        const times: Array<{ routeId: string, time: number }> = [];
+        for (const routeId of routeIds) {
+            for (const peakId of [Peak.UNIVERSITY_ROUTES[routeId], Peak.NIGHT_ROUTES[routeId]].filter(Boolean) as number[])
+                for (const time of await getPeakArrivals(stopId, peakId)) times.push({ routeId, time });
+        }
+        return times.sort((a, b) => a.time - b.time).map(({ routeId, time }) => ({
+            tripId: "", routeId, routeName: routeId, text: departureText(time), time,
+            actual: true, description: "", direction: "",
+        }));
     }
 
     /**
@@ -382,6 +417,29 @@ namespace Live {
     export function formatDeparture(text: string, time: number) : string {
         if (!/^\d{1,2}:\d{2}$/.test(text) || !time) return text;
         return new Date(time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
+    /**
+     * Countdown text for a departure, recomputed from its time so it ticks down between feed refreshes
+     * @param time  departure time in epoch seconds
+     * @param now   current time in epoch milliseconds
+     */
+    export function departureText(time: number, now = Date.now()) : string {
+        if (!time) return "";
+        const minutes = Math.round((time * 1000 - now) / 60000);
+        if (minutes <= 0) return "Due";
+        // Like Metro Transit's feed, anything over an hour out reads as a clock time
+        if (minutes <= 60) return minutes + " Min";
+        return new Date(time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+
+    /**
+     * Link that opens walking directions to a stop in the rider's maps app or browser
+     * @param lat latitude
+     * @param lng longitude
+     */
+    export function directionsUrl(lat: number, lng: number) : string {
+        return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
     }
 
     /**

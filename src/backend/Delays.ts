@@ -41,7 +41,7 @@ namespace Delays {
                 const models = await loadModels();
                 if (!models) return out;
                 const dir = route.dirs.find((x: any) => String(x.id) === dirId) ?? {};
-                const row = featureRow({ dateStr: date, dir, trip, col, stopMean: body.dirs[dirId].stops[col][2],
+                const row = featureRow({ dateStr: date, dir, trip, col, stop: body.dirs[dirId].stops[col],
                                          meta, holidays: cal.holidays ?? [], weather: await weather() });
                 const median = models.median.predict(row), late = models.late.predict(row), early = models.early.predict(row);
                 const minutes = Math.round(median);
@@ -125,7 +125,7 @@ namespace Delays {
     }
 
     /** Mirror of metro-transit-delays docs/features.js featureRow() */
-    function featureRow({ dateStr, dir, trip, col, stopMean, meta, holidays, weather }: any) : Record<string, number> {
+    function featureRow({ dateStr, dir, trip, col, stop, meta, holidays, weather }: any) : Record<string, number> {
         const dow = dayOfWeek(dateStr);
         const g = meta.global;
         const idx = trip.t.map((v: number | null, i: number) => (v == null ? -1 : i)).filter((i: number) => i >= 0);
@@ -143,7 +143,8 @@ namespace Delays {
             rd_mean: rdMean, rd_late: rdLate, rd_early: rdEarly,
             trip_mean: h ? h[0] : rdMean, trip_late: h ? h[1] : rdLate, trip_early: h ? h[2] : rdEarly,
             trip_n: Math.log1p(h ? h[3] : 0),
-            stop_mean: stopMean ?? rdMean,
+            // Stop rows are [id, name, mean, late, early]; older published data has only the first three
+            stop_mean: stop?.[2] ?? rdMean, stop_late: stop?.[3] ?? rdLate, stop_early: stop?.[4] ?? rdEarly,
             recent7: dir.recent7 ?? NaN,
         };
         const [y, m, d] = dateStr.split("-").map(Number);

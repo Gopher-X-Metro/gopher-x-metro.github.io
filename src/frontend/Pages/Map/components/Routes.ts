@@ -300,7 +300,7 @@ namespace Routes {
                 // Like Metro's countdowns, anything over an hour out reads as a clock time
                 const text = minutes <= 0 ? "Due" : minutes <= 60 ? minutes + " Min"
                     : new Date(time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-                stop.addDeparture(routeId, "", text, "", "", time);
+                stop.addDeparture(routeId, "", text, "", "", time, true);
             }
             stop.updateWindow();
         }
@@ -394,7 +394,7 @@ namespace Routes {
         const departures = await Live.withCampusTimes(response);
         stop.clearDepartures();
         for (const departure of departures)
-            stop.addDeparture(departure.route_id, departure.trip_id, departure.departure_text, departure.direction_text, departure.description, departure.departure_time);
+            stop.addDeparture(departure.route_id, departure.trip_id, departure.departure_text, departure.direction_text, departure.description, departure.departure_time, departure.actual);
         stop.updateWindow();
     }
 }

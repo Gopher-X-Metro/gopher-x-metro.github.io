@@ -22,7 +22,8 @@
     "knip": "knip",
     "gtfs": "node scripts/build-gtfs.mjs",
     "preview": "vite preview",
-    "build-buildings": "node scripts/build-campus-buildings.mjs"
+    "build-buildings": "node scripts/build-campus-buildings.mjs",
+    "verify-live": "node scripts/verify-live.mjs"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

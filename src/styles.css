@@ -512,6 +512,9 @@ body.mobile .leaflet-control-zoom { display: none; }
 @keyframes focus-pulse { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
 .star { font-size: 20px; line-height: 1; color: #999; }
 .star.on { color: #e6a800; }
+/* Share and walking directions sit beside the star */
+.dirs, .share { font-size: 16px; line-height: 1; color: #666; padding: 0 2px; }
+.dirs:hover, .share:hover { color: #7a0019; }
 .walk { font-size: 12px; color: #555; margin: 2px 0; }
 .stop-alert { font-size: 12px; color: #a15c00; background: #fff4e0; border-radius: 4px; padding: 3px 6px; margin: 4px 0; }
 .departures li { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 0; }
@@ -575,6 +578,9 @@ body:not(.mobile) .alert-banner { top: calc(var(--header-h, 80px) + 64px); }
 /* Stop popup */
 .stop-popup { font-family: Arial, sans-serif; min-width: 220px; max-width: 280px; color: #222; }
 .stop-popup h3 { font-weight: bold; font-size: 15px; line-height: 1.25; margin: 0 16px 2px 0; }
+.stop-popup-actions { display: flex; gap: 12px; margin: 2px 0 8px; font-size: 12px; }
+.stop-popup-actions a, .stop-popup-actions button { color: #0053a0; text-decoration: underline; background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
+.stop-popup-actions a:hover, .stop-popup-actions button:hover { color: #7a0019; }
 .stop-popup-direction { color: #666; font-size: 12px; margin: 0 0 8px !important; }
 .stop-popup ul { margin: 0; padding: 0; list-style: none; }
 .stop-popup li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-top: 1px solid #eee; }

@@ -60,7 +60,10 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     // Nearby search: idle -> searching -> found | fallback | none | failed (see NEARBY_MESSAGES)
     const [status, setStatus] = useState<NearbyStatus>("idle");
     const latestSearch = useRef(0);
+    // Route colors for the chips; a ref lets a stop opened from a link use the newest ones
     const [colors, setColors] = useState<Record<string, string>>({});
+    const colorsRef = useRef<Record<string, string>>({});
+    colorsRef.current = colors;
     // Routes shown on the map; departure chips toggle them, same as the sidebar route buttons
     const [shownRoutes, setShownRoutes] = useState<Set<string>>(() => RouteURL.getRoutes());
     useEffect(() => RouteURL.addListener(() => setShownRoutes(RouteURL.getRoutes())), []);
@@ -95,6 +98,11 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     const withDepartures = useCallback(async (stops: StopView[]) : Promise<StopView[]> => {
         const loaded = await Promise.all(stops.map(async stop => {
             try {
+                // Campus-only stops aren't in Metro Transit's feed, so their times come from Peak
+                if (stop.id.startsWith("peak-")) {
+                    const departures = await Live.getPeakStopDepartures(Number(stop.id.slice(5)), [...RouteURL.getRoutes()]);
+                    return { ...stop, departures: departures.slice(0, 4), alerts: [] };
+                }
                 const { departures, alerts } = await Live.getDepartures(stop.id);
                 return { ...stop, departures: departures.slice(0, 4), alerts };
             } catch {
@@ -178,12 +186,34 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     // The stop picked from the list: ringed on the map with its departures window open
     const [focusedId, setFocusedId] = useState<string | null>(null);
     const focusLayer = useRef<L.LayerGroup | null>(null);
+    // Copied-link feedback, so a shared stop says it worked
+    const [copied, setCopied] = useState<string | null>(null);
+    // Countdowns tick every 15 s between feed refreshes
+    const [now, setNow] = useState(Date.now());
+    useEffect(() => {
+        if (!open) return;
+        setNow(Date.now());
+        const tick = setInterval(() => setNow(Date.now()), 15000);
+        return () => clearInterval(tick);
+    }, [open]);
 
     const clearFocus = useCallback(() => {
         focusLayer.current?.remove();
         focusLayer.current = null;
         setFocusedId(null);
+        RouteURL.setStopId(null);
     }, []);
+
+    const copyLink = async (stop: StopView) => {
+        const link = RouteURL.stopLink(stop.id);
+        try {
+            await navigator.clipboard.writeText(link);
+            setCopied(stop.id);
+            setTimeout(() => setCopied(current => current === stop.id ? null : current), 1500);
+        } catch {
+            window.prompt("Copy this link to the stop:", link);
+        }
+    };
 
     const focusStop = (stop: StopView) => {
         if (!map) return;
@@ -195,7 +225,7 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         });
         const popup = L.popup({ autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [60, 140] })
             .setLatLng([stop.lat, stop.lng])
-            .setContent(stopPopup(stop, colors, toggleRoute));
+            .setContent(stopPopup(stop, colorsRef.current, toggleRoute, () => copyLink(stop)));
         focusLayer.current = L.layerGroup([ring]).addTo(map);
         popup.on("remove", () => { if (focusLayer.current?.hasLayer(ring)) clearFocus(); });
 
@@ -205,8 +235,27 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         if (covered) map.panBy([-covered / 2, 0], { animate: false });
         popup.openOn(map);
         setFocusedId(stop.id);
+        RouteURL.setStopId(stop.id);
         if (isMobile) setOpen(false);
     }
+
+    // A shared link (?stop=13209) opens that stop's departures on load
+    useEffect(() => {
+        const linked = RouteURL.getStopId();
+        if (!linked || !map) return;
+        let cancelled = false;
+        (async () => {
+            const info = await Live.getStopInfo(linked);
+            if (!info || cancelled) return;
+            const [stop] = await withDepartures([{ ...info }]);
+            if (!cancelled) {
+                setOpen(true);
+                focusStop(stop);
+            }
+        })();
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [map]);
 
     const walk = (stop: StopView) => {
         if (stop.meters !== undefined) return Live.walkMinutes(stop.meters);
@@ -218,9 +267,9 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         const minutes = walk(stop);
         // The first departure the rider can still walk to, and how long until they need to set off
         const catchable = minutes === undefined ? undefined
-            : stop.departures?.find(d => !d.detour && d.time * 1000 - Date.now() >= minutes * 60000);
+            : stop.departures?.find(d => !d.detour && d.time * 1000 - now >= minutes * 60000);
         const leave = catchable && minutes !== undefined
-            ? { in: minutesAway(catchable) - minutes, route: catchable.routeName }
+            ? { in: Math.round((catchable.time * 1000 - now) / 60000) - minutes, route: catchable.routeName }
             : undefined;
         return (
             <li key={stop.id} className={"stop-row" + (focusedId === stop.id ? " focused" : "")}>
@@ -229,6 +278,12 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                         {stop.name}
                         {/* Both sides of a street share a name, so say which way this one goes */}
                         {stopDirection(stop) && <span className="stop-direction"> · {stopDirection(stop)}</span>}
+                    </button>
+                    <a className="dirs" href={Live.directionsUrl(stop.lat, stop.lng)} target="_blank" rel="noreferrer"
+                       aria-label="Walking directions to this stop" title="Walking directions">🚶</a>
+                    <button className="share" onClick={() => copyLink(stop)}
+                            aria-label="Copy a link to this stop" title="Copy a link to this stop">
+                        {copied === stop.id ? "✓" : "🔗"}
                     </button>
                     <button className={"star" + (isFavorite(stop.id) ? " on" : "")}
                             onClick={() => toggleFavorite(stop)}
@@ -246,7 +301,7 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                 {stop.departures && stop.departures.length === 0 && <p className="muted">No departures soon.</p>}
                 <ul className="departures">
                     {stop.departures?.map((d, i) => {
-                        const late = minutes !== undefined && d.time * 1000 - Date.now() < minutes * 60000;
+                        const late = minutes !== undefined && d.time * 1000 - now < minutes * 60000;
                         return (
                             <li key={i} className={(late ? (d.actual ? "hurry" : "late") : "") + (shownRoutes.has(d.routeId) ? " route-on" : "")} title={late ? "You may not make this one on foot" : undefined}>
                                 <button className="chip" style={{ background: "#" + (colors[d.routeId] ?? "444444") }}
@@ -254,7 +309,7 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                                         aria-pressed={shownRoutes.has(d.routeId)}
                                         title={(shownRoutes.has(d.routeId) ? "Hide" : "Show") + ` route ${d.routeName} on the map`}>{d.routeName}</button>
                                 <span className="dest" role="button" tabIndex={0} onClick={() => toggleRoute(d.routeId)} onKeyDown={e => e.key === "Enter" && toggleRoute(d.routeId)}>{d.description}</span>
-                                <span className="time">{d.actual && "📡 "}{d.text}</span>
+                                <span className="time">{d.actual && "📡 "}{Live.departureText(d.time, now)}</span>
                                 {d.detour && <span className="delay-est detour" title={d.detour}>detour: may skip stop</span>}
                                 {!d.actual && estimates[stop.id + "|" + d.tripId] && (
                                     <span className={"delay-est " + estimates[stop.id + "|" + d.tripId].kind}
@@ -310,24 +365,37 @@ const NEARBY_MESSAGES: Record<NearbyStatus, string> = {
     failed: "Couldn't load nearby stops. Tap ↻ to try again.",
 };
 
-/** Minutes until a departure, matching its shown "7 Min" text so the leave-by hint adds up */
-function minutesAway(d: Live.Departure) : number {
-    const shown = /^(\d+) Min/i.exec(d.text);
-    if (shown) return Number(shown[1]);
-    if (/^Due/i.test(d.text)) return 0;
-    return Math.round((d.time * 1000 - Date.now()) / 60000);
-}
-
 /**
  * The departures window for a stop picked from the list, matching the map's stop popup:
  * one row per route with its next few times
  */
-function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: (routeId: string) => void) : HTMLElement {
+function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: (routeId: string) => void, copyLink: () => void) : HTMLElement {
     const root = document.createElement("div");
     root.className = "stop-popup";
     const name = document.createElement("h3");
     name.textContent = stop.name;
     root.appendChild(name);
+
+    const actions = document.createElement("div");
+    actions.className = "stop-popup-actions";
+    const directions = document.createElement("a");
+    directions.href = Live.directionsUrl(stop.lat, stop.lng);
+    directions.target = "_blank";
+    directions.rel = "noreferrer";
+    directions.textContent = "🚶 Directions";
+    directions.title = "Walking directions to this stop";
+    const share = document.createElement("button");
+    share.type = "button";
+    share.textContent = "🔗 Copy link";
+    share.title = "Copy a link to this stop";
+    share.addEventListener("click", event => {
+        event.stopPropagation();
+        copyLink();
+        share.textContent = "✓ Copied";
+        setTimeout(() => { share.textContent = "🔗 Copy link"; }, 1500);
+    });
+    actions.append(directions, share);
+    root.appendChild(actions);
 
     const byRoute = new Map<string, Live.Departure[]>();
     for (const d of stop.departures ?? []) byRoute.set(d.routeId, [...(byRoute.get(d.routeId) ?? []), d]);
@@ -354,7 +422,9 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
         times.className = "stop-popup-times";
         departures.slice(0, 5).forEach((d, i) => {
             const time = document.createElement("span");
-            time.textContent = (d.actual ? "📡 " : "") + d.text;
+            time.textContent = (d.actual ? "📡 " : "") + Live.departureText(d.time);
+            time.dataset.departureTime = String(d.time);
+            time.dataset.live = d.actual ? "1" : "0";
             if (i === 0) time.className = "next";
             times.appendChild(time);
         });

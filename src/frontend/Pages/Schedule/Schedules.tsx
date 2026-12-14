@@ -48,8 +48,17 @@ function clock(seconds: number) : string {
 export default function Schedules({ hidden, setPage, initialRouteId }: { hidden: boolean, setPage: any, initialRouteId?: string }) {
     const [routeId, setRouteId] = useState(initialRouteId ?? "121");
     const [schedule, setSchedule] = useState<Record<string, DirectionSchedule[]> | null | undefined>(undefined);
+    const [updated, setUpdated] = useState<string | null>(null);
 
     const name = ROUTE_NAMES[routeId] ?? routeId;
+
+    useEffect(() => {
+        // The deploy writes when the static GTFS files were generated
+        fetch(process.env.PUBLIC_URL + "/data/last_updated.json")
+            .then(response => response.ok ? response.json() : null)
+            .then(data => { if (data?.updated) setUpdated(data.updated); })
+            .catch(() => {});
+    }, [])
 
     useEffect(() => {
         // Lets a stop popup on the map pick which route to show
@@ -152,6 +161,7 @@ export default function Schedules({ hidden, setPage, initialRouteId }: { hidden:
                 <p className="schedules-note">
                     Times are when trips leave the first stop, taken from Metro Transit's published schedule
                     and refreshed weekly. Late-night service can differ on Thursday and Friday.
+                    {updated && <> Data updated {new Date(updated).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}.</>}
                 </p>
             )}
             </div>

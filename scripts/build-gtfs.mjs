@@ -75,7 +75,8 @@ for (const [routeId, { route, trips }] of routes)
 
 // Schedules: for a sample weekday, Saturday and Sunday, when each route runs and how often
 const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, "");
+// Local calendar date as YYYYMMDD: toISOString would convert to UTC, which after 6 PM Central is the next day
+const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
 function sampleDate(dayIndex) {
     // The next matching day that isn't a holiday-style exception for most services
     const d = new Date();
