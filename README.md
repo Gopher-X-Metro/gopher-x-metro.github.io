@@ -27,4 +27,17 @@ npm start
 ```
 Campus buses need a Peak Transit key in `.env.local` (`REACT_APP_PEAK_KEY`); without it the Metro Transit side still works.
 
-Built with TypeScript, React, Vite, Leaflet, GTFS / GTFS-Realtime, and the Metro Transit and Peak Transit APIs. Map data © OpenStreetMap contributors.
+## Sources and credits
+
+- [Leaflet](https://leafletjs.com/) (BSD-2-Clause) — the map and its layers.
+- [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause) with [OpenFreeMap](https://openfreemap.org/) tiles — the vector basemap.
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) — map data; campus buildings come from OpenStreetMap via the Overpass API.
+- [Photon](https://photon.komoot.io/) by komoot — place and address search.
+- [React](https://react.dev/), [Vite](https://vite.dev/), [Chakra UI](https://chakra-ui.com/), [proj4](https://github.com/proj4js/proj4js) (MIT) — UI, build and projection.
+- [GTFS](https://gtfs.org/documentation/schedule/reference/) and [GTFS-Realtime](https://gtfs.org/documentation/realtime/reference/) — feed formats.
+- [Metro Transit](https://www.metrotransit.org/nextrip) — bus and light-rail locations, departures, schedules and alerts, from the NexTrip API and GTFS feeds.
+- [UMN Peak Transit](https://umn.rider.peaktransit.com/) — campus bus locations and departures.
+- [Open-Meteo](https://open-meteo.com/) — weather.
+- The usually-late model comes from the companion project [Will My Bus Be Late?](https://kennedyjohnson.github.io/metro-transit-delays/).
+
+Similar tools: [Gopher Trip](https://umn.rider.peaktransit.com/) (UMN campus buses), [Transit](https://transitapp.com/) (buses and trains everywhere), [Metro Transit Trip Planner](https://www.metrotransit.org/trip-planner).
