@@ -61,10 +61,17 @@ export function findRide(travel, stopCoords, routeId, fromStopId, destination, m
 
 /**
  * Plans one-seat trips to a destination by an arrival time, from the departures at stops near you.
+ *
+ * A trip counts as on time when the arrival the panel will show (whole minutes, seconds dropped) is no
+ * later than the target plus a small grace window. Whole minutes are compared because a rider reads
+ * "arrives 9:44", not 9:44:59, and shipping them two minutes early for an arithmetic reason would
+ * contradict what the panel itself displays.
+ *
  * @returns the options that arrive in time (or, if none do, the earliest arrivals, marked as missing the
  *          target), ranked by the latest you can leave
  */
-export function planTrips({ now, arriveBy, origin, destination, stops, travel, stopCoords, stopNames, maxWalkMeters = 800, bufferMinutes = 2, limit = 3 }) {
+export function planTrips({ now, arriveBy, origin, destination, stops, travel, stopCoords, stopNames, maxWalkMeters = 800, graceMinutes = 2, limit = 3 }) {
+    const target = Math.floor(arriveBy / 60000);
     const onTime = [], late = [];
     for (const stop of stops) {
         const walkToStop = walkMinutes(distance(origin.lat, origin.lng, stop.lat, stop.lng));
@@ -93,7 +100,7 @@ export function planTrips({ now, arriveBy, origin, destination, stops, travel, s
                 rideMinutes: Math.round(ride.seconds / 60),
                 toStopId: ride.toStopId,
                 toStopName: stopNames?.get(ride.toStopId),
-                onTime: arrivalAt + bufferMinutes * 60000 <= arriveBy,
+                onTime: Math.floor(arrivalAt / 60000) - target <= graceMinutes,
             };
             (option.onTime ? onTime : late).push(option);
         }

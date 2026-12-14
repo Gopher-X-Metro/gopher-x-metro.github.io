@@ -77,7 +77,7 @@ export interface PlanInput {
     stopCoords: Map<string, Point>;
     stopNames?: Map<string, string>;
     maxWalkMeters?: number;
-    bufferMinutes?: number;
+    graceMinutes?: number;
     limit?: number;
 }
 

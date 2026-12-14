@@ -159,6 +159,8 @@ for (const [routeId, route] of schedules) {
         }));
     fs.writeFileSync(path.join(output, "schedules", routeId + ".json"), JSON.stringify(out));
 }
+// Which routes have a timetable, so the site asks only for those (campus-only Peak routes have none)
+fs.writeFileSync(path.join(output, "schedules", "index.json"), JSON.stringify([...schedules.keys()].sort()));
 
 // Stop patterns: each route's unique ordered stop lists, and which pattern each trip follows
 const patterns = new Map(); // route_id -> { patterns: string[][], index: Map<key, number>, trips: {} }

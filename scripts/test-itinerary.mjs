@@ -25,7 +25,7 @@ const stopCoords = new Map([BOARD, ALIGHT, HALF_MILE, FAR].map(stop => [stop.id,
 const stopNames = new Map([BOARD, ALIGHT, HALF_MILE, FAR].map(stop => [stop.id, stop.name]));
 
 const MINUTE = 60 * 1000;
-const at = (hour, minute) => new Date(2026, 0, 5, hour, minute).getTime();
+const at = (hour, minute, second = 0) => new Date(2026, 0, 5, hour, minute, second).getTime();
 const departure = (hour, minute, routeId, extra = {}) => ({
     tripId: routeId + hour + minute, routeId, routeName: routeId, time: at(hour, minute) / 1000, actual: false, ...extra,
 });
@@ -82,5 +82,50 @@ assert.equal(tooSlow.options.length, 0);
 // A live departure keeps its flag, so the panel can show it as tracked
 const live = plan({ stops: [{ ...BOARD, departures: [departure(10, 0, "D1", { actual: true })] }] });
 assert.equal(live.options[0].live, true);
+
+// On time means the arrival shown in the panel (whole minutes) is at or before the target, plus a
+// two minute grace window. 9:44:30 and 9:46:30 both display as 9:44 and 9:46 for a 9:46 target.
+const seconds = (hour, minute, second) => ({
+    tripId: "d" + hour + minute + second, routeId: "D1", routeName: "D1", time: at(hour, minute, second) / 1000, actual: false,
+});
+const displayedMinute = milliseconds => Math.floor(milliseconds / 60000);
+const target = at(9, 46);
+const contradiction = plan({
+    now: at(9, 30),
+    arriveBy: target,
+    stops: [{ ...BOARD, departures: [seconds(9, 33, 30), seconds(9, 35, 30)] }],
+});
+assert.equal(contradiction.missesTarget, false, "9:44 and 9:46 both make a 9:46 target");
+assert.equal(contradiction.options.length, 1, "one option per route and boarding stop");
+assert.equal(contradiction.options[0].arrivalAt, at(9, 46, 30));
+assert.equal(displayedMinute(contradiction.options[0].arrivalAt), displayedMinute(target));
+assert.equal(contradiction.options[0].onTime, true);
+
+// The grace window: 9:48 counts for a 9:46 target, 9:49 does not
+const graceArrival = plan({ now: at(9, 30), arriveBy: target, stops: [{ ...BOARD, departures: [seconds(9, 37, 30)] }] });
+assert.equal(graceArrival.options[0].arrivalAt, at(9, 48, 30));
+assert.equal(graceArrival.options[0].onTime, true, "2 minutes after the target still counts");
+assert.equal(graceArrival.missesTarget, false);
+
+const missesByAMinute = plan({ now: at(9, 30), arriveBy: target, stops: [{ ...BOARD, departures: [seconds(9, 38, 30)] }] });
+assert.equal(missesByAMinute.options[0].arrivalAt, at(9, 49, 30));
+assert.equal(missesByAMinute.options[0].onTime, false);
+assert.equal(missesByAMinute.missesTarget, true);
+assert.equal(displayedMinute(missesByAMinute.options[0].arrivalAt) - displayedMinute(target), 3);
+
+// Worth leaving later for: among on-time departures the latest one is chosen
+const latest = plan({
+    now: at(9, 30),
+    arriveBy: target,
+    stops: [{ ...BOARD, departures: [seconds(9, 33, 30), seconds(9, 35, 30), seconds(9, 36, 30)] }],
+});
+assert.equal(latest.options.length, 1);
+assert.equal(latest.options[0].departureAt, at(9, 36, 30));
+assert.equal(latest.options[0].arrivalAt, at(9, 47, 30));
+assert.equal(latest.options[0].onTime, true);
+
+// A zero grace window is available for callers that want the stricter rule
+const strict = plan({ now: at(9, 30), arriveBy: target, graceMinutes: 0, stops: [{ ...BOARD, departures: [seconds(9, 36, 30)] }] });
+assert.equal(strict.options[0].onTime, false);
 
 console.log("itinerary: all checks passed");

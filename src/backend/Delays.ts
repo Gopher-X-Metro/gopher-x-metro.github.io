@@ -5,7 +5,7 @@ import Live from "src/backend/Live.ts";
  * Planning estimates for scheduled (not yet tracked) Metro Transit departures, from the model published by
  * https://kennedyjohnson.github.io/metro-transit-delays/ (github.com/KennedyJohnson/metro-transit-delays).
  *
- * Only flags a departure when the model is confident: live (📡) departures already include their delay, and
+ * Only flags a departure when the model is confident: live departures already include their delay, and
  * anything uncertain, stale or unavailable shows nothing. featureRow() and TreeModel mirror that repo's
  * docs/features.js and docs/model.js; keep them in sync.
  */

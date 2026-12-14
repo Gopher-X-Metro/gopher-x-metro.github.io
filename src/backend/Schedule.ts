@@ -45,12 +45,36 @@ namespace Schedule {
      */
     export function getTimetable(routeId: string) : Promise<any> {
         if (!timetables.has(routeId))
-            timetables.set(routeId, fetch(process.env.PUBLIC_URL + "/gtfs/schedules/" + routeId + ".json")
-                .then(response => response.ok && response.headers.get("content-type")?.includes("json") ? response.json() : null)
-                .catch(() => { timetables.delete(routeId); return null; }));
+            timetables.set(routeId, fetchTimetable(routeId));
         return timetables.get(routeId)!;
     }
+
+    /** Fetches a route's timetable unless the build's index says that route has none */
+    async function fetchTimetable(routeId: string) : Promise<any> {
+        const index = await getTimetableIndex();
+        // Campus-only Peak routes (126, FOOTBALL) have no Metro Transit timetable, so skip the request
+        if (index && !index.includes(routeId)) return null;
+        try {
+            const response = await fetch(process.env.PUBLIC_URL + "/gtfs/schedules/" + routeId + ".json");
+            return response.ok && response.headers.get("content-type")?.includes("json") ? await response.json() : null;
+        } catch {
+            timetables.delete(routeId);
+            return null;
+        }
+    }
+
+    /**
+     * The route ids with a timetable, or undefined when the index is missing (an older deployment), in
+     * which case each route's own file is tried as before
+     */
+    function getTimetableIndex() : Promise<string[] | undefined> {
+        scheduleIndex ??= fetch(process.env.PUBLIC_URL + "/gtfs/schedules/index.json")
+            .then(response => response.ok ? response.json() : undefined)
+            .catch(() => undefined);
+        return scheduleIndex;
+    }
     const timetables = new Map<string, Promise<any>>();
+    let scheduleIndex : Promise<string[] | undefined> | undefined;
 
     /**
      * Gets today's schedule type: "Weekday", "Saturday" or "Sunday"

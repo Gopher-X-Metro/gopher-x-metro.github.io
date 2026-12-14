@@ -98,11 +98,11 @@ class Stop extends InfoWindowElement {
             directions.href = Live.directionsUrl(location.lat, location.lng);
             directions.target = "_blank";
             directions.rel = "noreferrer";
-            directions.textContent = "🚶 Directions";
+            directions.textContent = "Directions";
             directions.title = "Walking directions to this stop";
             const share = document.createElement("button");
             share.type = "button";
-            share.textContent = "🔗 Copy link";
+            share.textContent = "Copy link";
             share.title = "Copy a link to this stop";
             share.addEventListener("click", async event => {
                 event.stopPropagation();
@@ -110,7 +110,7 @@ class Stop extends InfoWindowElement {
                 try {
                     await navigator.clipboard.writeText(link);
                     share.textContent = "✓ Copied";
-                    setTimeout(() => { share.textContent = "🔗 Copy link"; }, 1500);
+                    setTimeout(() => { share.textContent = "Copy link"; }, 1500);
                 } catch {
                     window.prompt("Copy this link to the stop:", link);
                 }
@@ -168,10 +168,10 @@ class Stop extends InfoWindowElement {
                     times.className = "stop-popup-times";
                     departures.slice(0, DEPARTURES_SHOWN).forEach((departure, i) => {
                         const time = document.createElement("span");
-                        time.textContent = (departure.actual ? "📡 " : "") + Live.departureText(departure.departure_time);
+                        time.textContent = Live.departureText(departure.departure_time).replace(" Min", " min");
                         time.dataset.departureTime = String(departure.departure_time);
                         time.dataset.live = departure.actual ? "1" : "0";
-                        if (i === 0) time.className = "next";
+                        time.className = (i === 0 ? "next" : "") + (departure.actual ? " live" : "");
                         times.appendChild(time);
                     });
                     row.appendChild(times);
@@ -274,8 +274,10 @@ const DEPARTURES_SHOWN = 5;
 // Open departures popups count down between their 30-second refreshes
 window.setInterval(() => {
     document.querySelectorAll<HTMLElement>("[data-departure-time]").forEach(element => {
+        // A time with an arrival-at-destination span keeps its children; rewriting text would drop it
+        if (element.querySelector(".stop-popup-eta")) return;
         const time = Number(element.dataset.departureTime);
-        if (time) element.textContent = (element.dataset.live === "1" ? "📡 " : "") + Live.departureText(time);
+        if (time) element.textContent = Live.departureText(time).replace(" Min", " min");
     });
 }, 15000);
 

@@ -27,8 +27,8 @@ namespace ArriveBy {
 
     // Furthest walk to a boarding stop, the same range the nearby list uses
     export const MAX_WALK_METERS = 800;
-    // Arriving this long before the target time counts as on time
-    export const BUFFER_MINUTES = 2;
+    /** The last arrival the panel counts as on time is this many minutes after the target */
+    export const GRACE_MINUTES = 2;
 
     /**
      * Plans direct trips that arrive by a time
@@ -39,7 +39,10 @@ namespace ArriveBy {
     export async function plan(origin: Point, destination: Point, arriveBy: number, limit = 3) : Promise<PlanResult> {
         const data = await load();
         if (!data) return { options: [], missesTarget: false, failed: true };
-        const nearby = await Live.nearestStops(origin.lat, origin.lng, 10, MAX_WALK_METERS);
+        // Campus-only (Peak) stops have no stop ids in the Metro Transit ride times, so no one-seat trip can
+        // start there, and asking Peak for their departures is a cross-origin request the browser blocks
+        const nearby = (await Live.nearestStops(origin.lat, origin.lng, 10, MAX_WALK_METERS))
+            .filter(stop => !stop.id.startsWith("peak-"));
         const stops = (await Promise.all(nearby.map(async stop => {
             try {
                 const { departures } = await Live.getDepartures(stop.id);
@@ -52,7 +55,7 @@ namespace ArriveBy {
         const result = Itinerary.planTrips({
             now: Date.now(), arriveBy, origin, destination, stops,
             travel: data.travel, stopCoords: data.stopCoords, stopNames: data.stopNames,
-            maxWalkMeters: MAX_WALK_METERS, bufferMinutes: BUFFER_MINUTES, limit,
+            maxWalkMeters: MAX_WALK_METERS, graceMinutes: GRACE_MINUTES, limit,
         });
         return { ...result, failed: false };
     }
