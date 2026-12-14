@@ -15,6 +15,8 @@ interface departure {
     departure_time: number;
     direction_text: string;
     description: string;
+    /** Whether the time comes from a tracked bus */
+    actual: boolean;
 }
 
 class Stop extends InfoWindowElement {
@@ -89,6 +91,33 @@ class Stop extends InfoWindowElement {
                 divElement.appendChild(directionElement);
             }
 
+            const location = (this.marker as L.CircleMarker).getLatLng();
+            const actions = document.createElement("div");
+            actions.className = "stop-popup-actions";
+            const directions = document.createElement("a");
+            directions.href = Live.directionsUrl(location.lat, location.lng);
+            directions.target = "_blank";
+            directions.rel = "noreferrer";
+            directions.textContent = "🚶 Directions";
+            directions.title = "Walking directions to this stop";
+            const share = document.createElement("button");
+            share.type = "button";
+            share.textContent = "🔗 Copy link";
+            share.title = "Copy a link to this stop";
+            share.addEventListener("click", async event => {
+                event.stopPropagation();
+                const link = RouteURL.stopLink(this.getId());
+                try {
+                    await navigator.clipboard.writeText(link);
+                    share.textContent = "✓ Copied";
+                    setTimeout(() => { share.textContent = "🔗 Copy link"; }, 1500);
+                } catch {
+                    window.prompt("Copy this link to the stop:", link);
+                }
+            });
+            actions.append(directions, share);
+            divElement.appendChild(actions);
+
             if (errorMessage) {
                 const errorElement = document.createElement("p");
                 errorElement.className = "stop-popup-empty";
@@ -139,7 +168,9 @@ class Stop extends InfoWindowElement {
                     times.className = "stop-popup-times";
                     departures.slice(0, DEPARTURES_SHOWN).forEach((departure, i) => {
                         const time = document.createElement("span");
-                        time.textContent = Live.formatDeparture(departure.departure_text, departure.departure_time);
+                        time.textContent = (departure.actual ? "📡 " : "") + Live.departureText(departure.departure_time);
+                        time.dataset.departureTime = String(departure.departure_time);
+                        time.dataset.live = departure.actual ? "1" : "0";
                         if (i === 0) time.className = "next";
                         times.appendChild(time);
                     });
@@ -180,10 +211,11 @@ class Stop extends InfoWindowElement {
      * @param direction_text     text of departure direction
      * @param description        description of departure
      * @param departure_time     time of departure epoch
+     * @param actual             whether the time comes from a tracked bus
      */
-    public addDeparture(routeId: string, tripId: string, departure_text: string, direction_text: string, description: string, departure_time: number) : void {
+    public addDeparture(routeId: string, tripId: string, departure_text: string, direction_text: string, description: string, departure_time: number, actual = false) : void {
         if (!this.departures.has(routeId)) this.departures.set(routeId, []);
-        this.departures.get(routeId)!.push({ routeId, tripId, departure_text, direction_text, description, departure_time });
+        this.departures.get(routeId)!.push({ routeId, tripId, departure_text, direction_text, description, departure_time, actual });
     }
     /**
      * Clears all departures
@@ -238,6 +270,14 @@ class Stop extends InfoWindowElement {
 }
 
 const DEPARTURES_SHOWN = 5;
+
+// Open departures popups count down between their 30-second refreshes
+window.setInterval(() => {
+    document.querySelectorAll<HTMLElement>("[data-departure-time]").forEach(element => {
+        const time = Number(element.dataset.departureTime);
+        if (time) element.textContent = (element.dataset.live === "1" ? "📡 " : "") + Live.departureText(time);
+    });
+}, 15000);
 
 // Below this zoom, bus stops ~250 m apart are closer than a stop dot is wide
 const STOPS_MIN_ZOOM = 14;

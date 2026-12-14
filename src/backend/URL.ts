@@ -41,6 +41,32 @@ namespace RouteURL {
         listeners.add(callbackfn);
         return () => { listeners.delete(callbackfn); };
     }
+    /**
+     * The stop a link points at, if any
+     */
+    export function getStopId() : string | null {
+        return new URLSearchParams(window.location.search).get("stop");
+    }
+    /**
+     * Puts a stop in the URL, so the address bar can be shared, or removes it
+     * @param stopId stop ID, or null to remove it
+     */
+    export function setStopId(stopId: string | null) : void {
+        const search = params();
+        if (stopId) search.set("stop", stopId); else search.delete("stop");
+        write(search);
+    }
+    /**
+     * A link that opens this stop's departures
+     * @param stopId stop ID
+     */
+    export function stopLink(stopId: string) : string {
+        const url = new URL(window.location.href);
+        url.searchParams.set("stop", stopId);
+        const routes = [...getRoutes()];
+        if (routes.length) url.searchParams.set("route", routes.join(","));
+        return url.toString();
+    }
 
     /* Private */
 
@@ -58,17 +84,31 @@ namespace RouteURL {
 
     /** Opens on the routes shown last time (a link with its own ?route= wins) */
     function restore() : void {
-        if (new URLSearchParams(window.location.search).has("route")) return;
-        let saved: string | null = null;
-        try { saved = localStorage.getItem(SAVED_KEY); } catch {}
-        const routes = saved ?? FIRST_VISIT_ROUTES;
-        if (routes) window.history.replaceState(window.history.state, "", "./?route=" + routes);
+        const search = params();
+        if (search.has("route")) return;
+        let routes: string | null = null;
+        try { routes = localStorage.getItem(SAVED_KEY); } catch {}
+        routes = routes ?? FIRST_VISIT_ROUTES;
+        if (routes) { search.set("route", routes); write(search); }
     }
     restore();
 
+    /** The URL's query parameters */
+    function params() : URLSearchParams {
+        return new URLSearchParams(window.location.search);
+    }
+
+    /** Writes the query parameters to the URL without adding a history entry */
+    function write(search: URLSearchParams) : void {
+        const query = search.toString();
+        window.history.replaceState(window.history.state, "", query ? "./?" + query : "./");
+    }
+
     /** Writes the routes to the URL and runs the listeners */
     function setRoutes(routes: Set<string>) : void {
-        window.history.replaceState(window.history.state, "", routes.size === 0 ? "./" : "./?route=" + [...routes].join(","));
+        const search = params();
+        if (routes.size === 0) search.delete("route"); else search.set("route", [...routes].join(","));
+        write(search);
         try { localStorage.setItem(SAVED_KEY, [...routes].join(",")); } catch {}
         listeners.forEach(f => f());
     }
