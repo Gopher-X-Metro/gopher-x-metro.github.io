@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download Metro Transit GTFS
+        run: |
+          curl -sSfL -o gtfs.zip https://svc.metrotransit.org/mtgtfs/gtfs.zip
+          unzip -q gtfs.zip calendar.txt calendar_dates.txt routes.txt trips.txt shapes.txt stops.txt stop_times.txt -d gtfs
+      - run: node scripts/build-gtfs.mjs gtfs
+      - run: bash scripts/check.sh
