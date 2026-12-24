@@ -1,7 +1,6 @@
 // Converts Metro Transit's static GTFS feed into small JSON files the site loads directly.
 // Usage: node scripts/build-gtfs.mjs <folder with extracted gtfs .txt files>
-// Output: public/gtfs/{calendar.json, stops.json, travel-times.json, schedules/<route_id>.json,
-//         routes/<route_id>.json, patterns/<route_id>.json, shapes/<shape_id>.json}
+// Output: public/gtfs/{calendar.json, stops.json, schedules/<route_id>.json, routes/<route_id>.json, shapes/<shape_id>.json}
 
 import fs from "fs";
 import path from "path";
@@ -31,13 +30,6 @@ function parseLine(line) {
     }
     fields.push(field);
     return fields;
-}
-
-/** Seconds since midnight of a GTFS time ("25:10:00" for a trip past midnight) */
-function clockSeconds(text) {
-    if (!text) return undefined;
-    const [h, m, s] = text.split(":").map(Number);
-    return h * 3600 + m * 60 + (s || 0);
 }
 
 /** Streams each row of a GTFS file as an object */
@@ -76,7 +68,7 @@ const tripInfo = new Map();
 await eachRow("routes.txt", row => routes.set(row.route_id, { route: row, trips: new Map() }));
 await eachRow("trips.txt", row => {
     routes.get(row.route_id)?.trips.set(row.service_id + "|" + row.shape_id, { service_id: row.service_id, shape_id: row.shape_id });
-    tripInfo.set(row.trip_id, { route: row.route_id, service: row.service_id, direction: row.direction || row.direction_id, directionId: row.direction_id, headsign: row.trip_headsign });
+    tripInfo.set(row.trip_id, { route: row.route_id, service: row.service_id, direction: row.direction || row.direction_id, headsign: row.trip_headsign });
 });
 for (const [routeId, { route, trips }] of routes)
     fs.writeFileSync(path.join(output, "routes", routeId + ".json"), JSON.stringify({ route, trips: [...trips.values()] }));
@@ -102,11 +94,11 @@ function runs(service, date) {
     return !!c && c.start_date <= date && date <= c.end_date && c[days[new Date(date.slice(0, 4) + "-" + date.slice(4, 6) + "-" + date.slice(6) + "T12:00").getDay()]] === "1";
 }
 const firstStop = new Map(); // trip_id -> [sequence, seconds]
-const tripStops = new Map(); // trip_id -> [[sequence, stop_id, arrival seconds]]
+const tripStops = new Map(); // trip_id -> [[sequence, stop_id]]
 await eachRow("stop_times.txt", row => {
     const seq = Number(row.stop_sequence), current = firstStop.get(row.trip_id);
     if (!tripStops.has(row.trip_id)) tripStops.set(row.trip_id, []);
-    tripStops.get(row.trip_id).push([seq, row.stop_id, clockSeconds(row.arrival_time || row.departure_time)]);
+    tripStops.get(row.trip_id).push([seq, row.stop_id]);
     if (!current || seq < current[0]) {
         const [h, m] = row.departure_time.split(":").map(Number);
         firstStop.set(row.trip_id, [seq, h * 3600 + m * 60]);
@@ -178,50 +170,6 @@ fs.mkdirSync(path.join(output, "patterns"), { recursive: true });
 for (const [routeId, route] of patterns)
     fs.writeFileSync(path.join(output, "patterns", routeId + ".json"), JSON.stringify({ patterns: route.patterns, trips: route.trips }));
 
-// Ride times: for each route pattern, the median seconds from its first stop at every stop, so the trip planner
-// can say how long a ride to a stop near a destination takes. Stop ids become indexes into one shared list, and
-// every number is an integer, to keep the file small.
-const patternTimes = new Map(); // route_id -> per pattern index: cumulative seconds of each trip
-const patternDirections = new Map(); // route_id -> per pattern index: direction_id
-for (const [tripId, rows] of tripStops) {
-    const info = tripInfo.get(tripId);
-    const routeId = info?.route;
-    const ordered = rows.slice().sort((a, b) => a[0] - b[0]);
-    const index = patterns.get(routeId)?.index.get(ordered.map(row => row[1]).join(","));
-    if (index === undefined) continue;
-    // Metro Transit times every stop; a feed that leaves interpolated times blank skips those trips
-    const base = ordered[0][2];
-    if (base === undefined || ordered.some(row => row[2] === undefined)) continue;
-    if (!patternTimes.has(routeId)) patternTimes.set(routeId, []);
-    const patternsTimes = patternTimes.get(routeId);
-    patternsTimes[index] ??= [];
-    patternsTimes[index].push(ordered.map(row => row[2] - base));
-    if (!patternDirections.has(routeId)) patternDirections.set(routeId, []);
-    patternDirections.get(routeId)[index] ??= Number(info.directionId) || 0;
-}
-/** Middle value of a list of numbers */
-function median(values) {
-    const sorted = values.slice().sort((a, b) => a - b);
-    return sorted[Math.floor((sorted.length - 1) / 2)];
-}
-const travelStops = [], travelStopIndex = new Map();
-const travel = {};
-for (const [routeId, route] of patterns) {
-    const times = patternTimes.get(routeId);
-    if (!times) continue;
-    travel[routeId] = route.patterns.map((stopIds, index) => {
-        const trips = times[index];
-        if (!trips?.length) return undefined;
-        const s = stopIds.map(id => {
-            if (!travelStopIndex.has(id)) { travelStopIndex.set(id, travelStops.length); travelStops.push(id); }
-            return travelStopIndex.get(id);
-        });
-        const t = stopIds.map((_, i) => Math.round(median(trips.map(trip => trip[i]))));
-        return { s, t, d: patternDirections.get(routeId)[index] ?? 0 };
-    }).filter(Boolean);
-}
-fs.writeFileSync(path.join(output, "travel-times.json"), JSON.stringify({ stops: travelStops, routes: travel }));
-
 // Shapes as ordered [lat, lon] points
 const shapes = new Map();
 await eachRow("shapes.txt", row => {
@@ -232,4 +180,3 @@ for (const [shapeId, points] of shapes)
     fs.writeFileSync(path.join(output, "shapes", shapeId + ".json"), JSON.stringify(points.sort((a, b) => a[0] - b[0]).map(p => [p[1], p[2]])));
 
 console.log(`Wrote ${routes.size} routes and ${shapes.size} shapes to ${output}`);
-console.log(`Travel times: ${Object.keys(travel).length} routes, ${travelStops.length} stops, ${fs.statSync(path.join(output, "travel-times.json")).size} bytes`);

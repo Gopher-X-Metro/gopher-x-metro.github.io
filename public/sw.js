@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell and the generated transit data on the device.
 // Live data (Metro Transit, Peak Transit, map tiles) is never cached here, so times are never stale.
-const VERSION = "gxm-v6";
+const VERSION = "gxm-v7";
 const SHELL = VERSION + "-shell";   // page, JS, CSS, images
 const DATA = VERSION + "-data";     // generated GTFS JSON, refreshed in the background
 

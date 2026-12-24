@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import Plan from "src/backend/Plan";
-import Places from "src/backend/Places";
 import Routes from "src/frontend/Pages/Map/components/Routes";
 import Search from "src/frontend/Pages/Map/elements/Search";
 
@@ -13,6 +12,9 @@ interface Place {
 }
 
 const searches = new Map<string, Search>();
+
+// Free OpenStreetMap geocoder, biased toward the Twin Cities
+const PHOTON_URL = "https://photon.komoot.io/api/?limit=5&lat=44.9737&lon=-93.2317&bbox=-93.8,44.6,-92.7,45.3&q=";
 
 export default function LocationSearchBar({ map, isMobile }: { map: L.Map | null, isMobile: boolean }) {
     const [query, setQuery] = useState("");
@@ -34,13 +36,17 @@ export default function LocationSearchBar({ map, isMobile }: { map: L.Map | null
         }
         const controller = new AbortController();
         const timeout = setTimeout(() => {
-            Places.search(query, controller.signal)
-            .then(found => setResults(found.map(place => ({
-                id: place.id,
-                name: place.name,
-                detail: place.detail,
-                location: L.latLng(place.lat, place.lng),
-            }))))
+            fetch(PHOTON_URL + encodeURIComponent(query), { signal: controller.signal })
+            .then(response => response.json())
+            .then(data => setResults(data.features.map((feature: any) => {
+                const p = feature.properties;
+                return {
+                    id: `${p.osm_type}${p.osm_id}`,
+                    name: p.name ?? [p.housenumber, p.street].filter(Boolean).join(" "),
+                    detail: [p.name ? p.street : null, p.city].filter(Boolean).join(", "),
+                    location: L.latLng(feature.geometry.coordinates[1], feature.geometry.coordinates[0]),
+                };
+            })))
             .catch(() => {});
         }, 300);
         return () => { clearTimeout(timeout); controller.abort(); };
