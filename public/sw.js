@@ -49,11 +49,16 @@ self.addEventListener("fetch", event => {
     if (/^(gtfs|data)\//.test(path)) {
         event.respondWith(caches.open(DATA).then(async cache => {
             const hit = await cache.match(request);
-            const fresh = fetch(request).then(response => {
+            const load = () => fetch(request).then(response => {
                 if (response.ok && response.type === "basic") cache.put(request, response.clone());
                 return response;
             });
-            if (!hit) return fresh;
+            if (!hit) return load();
+            // A 404/500 from the network must not replace a good cached copy.
+            const fresh = load().then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response;
+            });
             const slow = new Promise(resolve => setTimeout(() => resolve(hit), 3000));
             return Promise.race([fresh.catch(() => hit), slow]);
         }));
