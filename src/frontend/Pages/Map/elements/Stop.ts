@@ -300,8 +300,6 @@ const DEPARTURES_SHOWN = 5;
 // Open departures popups count down between their 30-second refreshes
 window.setInterval(() => {
     document.querySelectorAll<HTMLElement>("[data-departure-time]").forEach(element => {
-        // A time with an arrival-at-destination span keeps its children; rewriting text would drop it
-        if (element.querySelector(".stop-popup-eta")) return;
         const time = Number(element.dataset.departureTime);
         if (time) element.textContent = Live.departureText(time).replace(" Min", " min");
     });

@@ -2,8 +2,6 @@
 # GitHub only enforces this when a branch rule requires code owner review.
 /.github/ @KennedyJohnson
 /scripts/check.sh @KennedyJohnson
-/scripts/test-itinerary.mjs @KennedyJohnson
-/src/backend/Itinerary.mjs @KennedyJohnson
 /package.json @KennedyJohnson
 /package-lock.json @KennedyJohnson
 /tsconfig.json @KennedyJohnson

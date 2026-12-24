@@ -90,9 +90,10 @@ namespace Routes {
     /**
      * Sets a route's boldedness
      * @param routeId ID of route
-     * @param bolded should the route be boolded
+     * @param bolded should the route be bolded
      */
     export function setBolded(routeId: string, bolded: boolean) {
+        if (bolded) boldedRoutes.add(routeId); else boldedRoutes.delete(routeId);
         getRoute(routeId)?.getPaths()?.forEach(paths => (paths.getMarker() as L.Polyline).setStyle({ weight: bolded ? LINE_BOLD : LINE_NORMAL }));
     }
     /**
@@ -317,6 +318,7 @@ namespace Routes {
 
     const routes = new Map<string, Route>();
     const stops = new Map<string, Promise<Stop | undefined>>();
+    const boldedRoutes = new Set<string>();
     let map: L.Map;
 
     /**
@@ -362,6 +364,7 @@ namespace Routes {
 
         if (route) {
             route.addPath(shapeId, color, locations)
+            if (boldedRoutes.has(routeId)) setBolded(routeId, true);
 
             // If the user hovers over the line, change the width
             route.getPaths().get(shapeId)?.getMarker().on("mouseover", () => setBolded(route.getId(), true));

@@ -6,9 +6,7 @@ import RouteURL from "src/backend/URL";
 import Alerts from "src/backend/Alerts";
 import Delays from "src/backend/Delays";
 import Peak from "src/backend/Peak";
-import ArriveBy from "src/backend/ArriveBy";
-import Destination from "src/backend/Destination";
-import Plan from "./Plan";
+import Routes from "./Routes";
 
 interface StopView {
     id: string;
@@ -17,6 +15,8 @@ interface StopView {
     lng: number;
     meters?: number;
     departures?: Live.Departure[];
+    /** Every route serving this stop, even ones whose departure is past the 4 shown */
+    routeIds?: string[];
     alerts?: string[];
     error?: boolean;
     /** When these departures arrived, epoch milliseconds */
@@ -33,9 +33,6 @@ const PAIRED_STOP_METERS = 80;
 const MAX_ROUTE_ROWS = 3;
 /** Departures shown per route row */
 const MAX_ROUTE_TIMES = 3;
-
-/** Key for a departure's arrival-at-destination time */
-const etaKey = (stopId: string, d: Live.Departure) => stopId + "|" + d.routeId + "|" + d.time;
 
 /** "10:04" from epoch milliseconds */
 const clockText = (milliseconds: number) => new Date(milliseconds).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -85,19 +82,12 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     const [favorites, setFavorites] = useState<StopView[]>(loadFavorites);
     const [nearby, setNearby] = useState<StopView[]>([]);
     // Opens on its own so departures are the first thing a rider sees, except on phones where it would cover the map
-    // (closing it is remembered). A shared plan link opens on the plan itself.
-    const [open, setOpenState] = useState(() => Destination.get() !== null
-        || (!window.matchMedia("(max-width: 1024px)").matches && !panelClosed()));
+    // (closing it is remembered)
+    const [open, setOpenState] = useState(() => !window.matchMedia("(max-width: 1024px)").matches && !panelClosed());
     const setOpen = (next: boolean) => {
         try { localStorage.setItem(PANEL_CLOSED_KEY, next ? "" : "1"); } catch {}
         setOpenState(next);
     };
-    // Nearby and Plan are the two tabs of this panel
-    const [tab, setTab] = useState<"nearby" | "plan">(() => Destination.get() ? "plan" : "nearby");
-    // Where the rider is going, for the arrival time beside each departure
-    const [destination, setDestination] = useState(Destination.get());
-    useEffect(() => Destination.addListener(() => setDestination(Destination.get())), []);
-    const [etas, setEtas] = useState<Record<string, ArriveBy.Eta>>({});
     // Nearby search: idle -> searching -> found | fallback | none | failed (see NEARBY_MESSAGES)
     const [status, setStatus] = useState<NearbyStatus>("idle");
     const latestSearch = useRef(0);
@@ -145,14 +135,14 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                 // Campus-only stops aren't in Metro Transit's feed, so their times come from Peak
                 if (stop.id.startsWith("peak-")) {
                     const departures = await Live.getPeakStopDepartures(Number(stop.id.slice(5)), [...RouteURL.getRoutes()]);
-                    return { ...stop, departures: departures.slice(0, 4), alerts: [], loadedAt: Date.now(), stale: false };
+                    return { ...stop, departures: departures.slice(0, 4), routeIds: [...new Set(departures.map(d => d.routeId))], alerts: [], loadedAt: Date.now(), stale: false };
                 }
                 const { departures, alerts } = await Live.getDepartures(stop.id);
-                return { ...stop, departures: departures.slice(0, 4), alerts, loadedAt: Date.now(), stale: false };
+                return { ...stop, departures: departures.slice(0, 4), routeIds: [...new Set(departures.map(d => d.routeId))], alerts, loadedAt: Date.now(), stale: false };
             } catch {
                 // Keep the last successful times and say how old they are; a rider can still plan around them
                 if (previous?.departures?.length)
-                    return { ...stop, departures: previous.departures, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: true };
+                    return { ...stop, departures: previous.departures, routeIds: previous.routeIds, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: true };
                 return { ...stop, error: true, stale: false };
             }
         }));
@@ -196,8 +186,7 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         else fallback();
     }, [map, withDepartures])
 
-    // Loads favorites on open, then keeps everything fresh every 30 seconds. Nearby stops are only searched
-    // for (and so the location only asked for) once the Nearby tab is the one on show.
+    // Loads favorites on open, then keeps everything fresh every 30 seconds
     useEffect(() => {
         if (!open) return;
         const refresh = async () => {
@@ -205,47 +194,27 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
             const saved = loadFavorites().map(favorite => {
                 const previous = favoritesRef.current.find(f => f.id === favorite.id);
                 return previous
-                    ? { ...favorite, departures: previous.departures, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: previous.stale }
+                    ? { ...favorite, departures: previous.departures, routeIds: previous.routeIds, alerts: previous.alerts, loadedAt: previous.loadedAt, stale: previous.stale }
                     : favorite;
             });
             setFavorites(await withDepartures(saved));
             setNearby(current => current);
         };
         refresh();
-        if (nearby.length === 0 && map && tab === "nearby") findNearby();
+        if (nearby.length === 0 && map) findNearby();
         const interval = setInterval(async () => {
             refresh();
             setNearby(await withDepartures(nearbyRef.current));
         }, 30000);
         return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, map, tab])
+    }, [open, map])
 
     const nearbyRef = useRef<StopView[]>([]);
     nearbyRef.current = nearby;
 
     const favoritesRef = useRef<StopView[]>([]);
     favoritesRef.current = favorites;
-
-    // Arrival times at the destination, beside the departures on show, so a rider can see which bus gets them there
-    useEffect(() => {
-        if (!destination) {
-            setEtas({});
-            return;
-        }
-        let cancelled = false;
-        (async () => {
-            const found: Record<string, ArriveBy.Eta> = {};
-            for (const stop of [...favoritesRef.current, ...nearbyRef.current])
-                for (const d of stop.departures ?? []) {
-                    if (!d.time) continue;
-                    const eta = await ArriveBy.arrival(stop.id, d.routeId, d.time, destination);
-                    if (eta) found[etaKey(stop.id, d)] = eta;
-                }
-            if (!cancelled) setEtas(found);
-        })().catch(() => {});
-        return () => { cancelled = true; };
-    }, [destination, favorites, nearby]);
 
     const isFavorite = (id: string) => favorites.some(f => f.id === id);
 
@@ -271,9 +240,17 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
         return () => clearInterval(tick);
     }, [open]);
 
+    /** Routes bolded for the stop popup, so closing it restores their lines */
+    const focusedRoutes = useRef<string[]>([]);
+    const clearRouteHighlight = () => {
+        focusedRoutes.current.forEach(id => Routes.setBolded(id, false));
+        focusedRoutes.current = [];
+    };
+
     const clearFocus = useCallback(() => {
         focusLayer.current?.remove();
         focusLayer.current = null;
+        clearRouteHighlight();
         setFocusedId(null);
         RouteURL.setStopId(null);
     }, []);
@@ -289,17 +266,28 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
 
     const focusStop = (stop: StopView) => {
         if (!map) return;
+        // Show every route that serves this stop, so the map doesn't open on an empty patch of streets
+        const routeIds = stop.routeIds?.length ? stop.routeIds : [...new Set((stop.departures ?? []).map(d => d.routeId))];
+        clearRouteHighlight();
+        for (const routeId of routeIds) {
+            if (!RouteURL.getRoutes().has(routeId)) RouteURL.addRoute(routeId);
+            Routes.setBolded(routeId, true);
+        }
+        focusedRoutes.current = routeIds;
+
         focusLayer.current?.remove();
         map.closePopup();
 
-        const ring = L.circleMarker([stop.lat, stop.lng], {
-            radius: 16, color: "#ffcc33", weight: 4, fill: false, className: "focus-ring", interactive: false,
-        });
+        const ring = { color: "#ffcc33", fill: false, interactive: false, pane: "stops" };
+        const highlight = L.layerGroup([
+            L.circleMarker([stop.lat, stop.lng], { ...ring, radius: 14, weight: 4 }),
+            L.circleMarker([stop.lat, stop.lng], { ...ring, radius: 16, weight: 4, className: "focus-ring" }),
+        ]);
         const popup = L.popup({ autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [60, 140] })
             .setLatLng([stop.lat, stop.lng])
             .setContent(stopPopup(stop, colorsRef.current, toggleRoute, () => copyLink(stop)));
-        focusLayer.current = L.layerGroup([ring]).addTo(map);
-        popup.on("remove", () => { if (focusLayer.current?.hasLayer(ring)) clearFocus(); });
+        focusLayer.current = highlight.addTo(map);
+        popup.on("remove", () => { if (focusLayer.current === highlight) clearFocus(); });
 
         map.setView([stop.lat, stop.lng], 17, { animate: false });
         // Keep the stop clear of the panel, which covers the map's left side on desktop
@@ -359,8 +347,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     const renderGroup = (stops: StopView[]) => {
         const favorite = stops.some(stop => isFavorite(stop.id));
         const focused = stops.some(stop => stop.id === focusedId);
-        const walks = stops.map(walk).filter(minutes => minutes !== undefined) as number[];
-        const minutes = walks.length ? Math.min(...walks) : undefined;
         return (
             <li key={stops.map(stop => stop.id).join(",")} className={"stop-group" + (focused ? " focused" : "")}>
                 <div className="stop-head">
@@ -378,21 +364,32 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                         {favorite ? "★" : "☆"}
                     </button>
                 </div>
-                {minutes !== undefined && <p className="walk">{minutes} min walk</p>}
                 {stops.map(stop => {
                     const stale = !!stop.stale;
+                    const walkToStop = walk(stop);
                     // A stale list can't say when to leave: its times may already have passed
-                    const leave = stale ? undefined : leaveBy(stop, walk(stop));
+                    const leave = stale ? undefined : leaveBy(stop, walkToStop);
+                    const alerts = [...new Set(stop.alerts ?? [])];
                     const late = (d: Live.Departure) => {
                         if (stale) return false;
-                        const walkToStop = walk(stop);
                         return walkToStop !== undefined && d.time * 1000 - now < walkToStop * 60000;
                     };
                     return (
                         <div className="stop-side" key={stop.id}>
                             {stops.length > 1 && <h5 className="stop-side-name">{stopDirection(stop) ?? "Stops"}</h5>}
-                            {leave && <p className="leave-by">{leave}</p>}
-                            {stop.alerts?.map((alert, i) => <p key={i} className="stop-alert" onClick={e => e.currentTarget.classList.toggle("full")}>{alert}</p>)}
+                            {(walkToStop !== undefined || leave) && (
+                                <p className="stop-meta">
+                                    {walkToStop !== undefined && <span>{walkToStop} min walk</span>}
+                                    {walkToStop !== undefined && leave && <span aria-hidden="true"> · </span>}
+                                    {leave && <span>{leave}</span>}
+                                </p>
+                            )}
+                            {alerts.length > 0 && (
+                                <details className="stop-alerts">
+                                    <summary>⚠ {alerts.length} service alert{alerts.length === 1 ? "" : "s"}</summary>
+                                    {alerts.map((alert, i) => <p key={i} className="stop-alert">{alert}</p>)}
+                                </details>
+                            )}
                             {stop.error && <p className="muted">Couldn't load departures.</p>}
                             {stale && stop.loadedAt !== undefined && (
                                 <p className="muted stale-note">Couldn't refresh live times — {Live.asOfText(stop.loadedAt, now)}.</p>
@@ -401,7 +398,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                             <ul className="routes">
                                 {routeRows(stop).map(departures => {
                                     const d = departures[0];
-                                    const eta = destination && !stale ? etas[etaKey(stop.id, d)] : undefined;
                                     const estimate = d.actual ? undefined : estimates[stop.id + "|" + d.tripId];
                                     const on = shownRoutes.has(d.routeId);
                                     return (
@@ -423,11 +419,6 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
                                                     </React.Fragment>
                                                 ))}
                                             </span>
-                                            {eta && (
-                                                <span className="eta" title={`Arrives at ${destination?.name} at ${clockText(eta.arrival)}`}>
-                                                    arrive {clockText(eta.arrival)}
-                                                </span>
-                                            )}
                                             {d.detour && <span className="route-note" title={d.detour}>may skip stop</span>}
                                             {estimate && <span className={"delay-est " + estimate.kind} title={estimate.title}>{estimate.text}</span>}
                                         </li>
@@ -446,40 +437,27 @@ export default function NearbyPanel({ map, isMobile }: { map: L.Map | null, isMo
     const favoriteGroups = groups.filter(group => group.some(stop => isFavorite(stop.id)));
     const nearbyGroups = groups.filter(group => !group.some(stop => isFavorite(stop.id)));
 
-    /** Opens the panel on one of its tabs */
-    const openTab = (next: "nearby" | "plan") => {
-        if (!open && isMobile) map?.closePopup();
-        setTab(next);
-        setOpen(true);
-    };
-
     return (
-        <div ref={container} className={"nearby-panel" + (isMobile ? " mobile" : "") + (open ? " open" : "") + (tab === "plan" ? " planning" : "")}>
-            <div className="panel-tabs">
-                {open ? (<>
-                    <button className="tab" aria-pressed={tab === "nearby"} onClick={() => setTab("nearby")}>Nearby</button>
-                    <button className="tab" aria-pressed={tab === "plan"} onClick={() => setTab("plan")}>Plan</button>
-                    <button className="nearby-close" onClick={() => setOpen(false)} aria-label="Close panel" title="Close">✕</button>
-                </>) : (<>
-                    <button className="nearby-toggle" onClick={() => openTab("nearby")} aria-expanded={false}>Stops near me</button>
-                    <button className="nearby-toggle" onClick={() => openTab("plan")} aria-expanded={false}>Plan</button>
-                </>)}
-            </div>
+        <div ref={container} className={"nearby-panel" + (isMobile ? " mobile" : "") + (open ? " open" : "")}>
+            {!open && (
+                <button className="nearby-toggle" onClick={() => { if (isMobile) map?.closePopup(); setOpen(true); }} aria-expanded={false}>Stops near me</button>
+            )}
             {open && (
-                <div className={"nearby-body" + (tab === "plan" ? " plan-body" : "")}>
-                    {tab === "plan" ? <Plan map={map} position={position} positionFromLocation={status === "found" || status === "searching"}/> : (<>
+                <div className="nearby-body">
                     {favoriteGroups.length > 0 && (<>
                         <h4>Favorites</h4>
                         <ul>{favoriteGroups.map(renderGroup)}</ul>
                     </>)}
                     <div className="nearby-header">
                         <h4>Nearby</h4>
-                        <button className="refresh" onClick={findNearby} title="Search again from your location" aria-label="Search again from your location">↻</button>
+                        <div className="nearby-actions">
+                            <button className="refresh" onClick={findNearby} title="Search again from your location" aria-label="Search again from your location">↻</button>
+                            <button className="nearby-close" onClick={() => setOpen(false)} aria-label="Close panel" title="Close">✕</button>
+                        </div>
                     </div>
                     {NEARBY_MESSAGES[status] && <p className="muted">{NEARBY_MESSAGES[status]}</p>}
                     <ul>{nearbyGroups.map(renderGroup)}</ul>
-                    <p className="muted legend">A dot marks a live bus; other times are scheduled. A dimmed time is one you can't walk to in time. Tap a route number to show or hide it on the map. Scheduled times may note a bus that usually runs late or leaves early, <a href="https://kennedyjohnson.github.io/metro-transit-delays/" target="_blank" rel="noreferrer">from its past runs</a>.{destination && " A time after arrive is when that bus reaches your destination."}</p>
-                    </>)}
+                    <p className="muted legend">A dot marks a live bus; other times are scheduled. A dimmed time is one you can't walk to in time. Tap a route number to show or hide it on the map. Scheduled times may note a bus that usually runs late or leaves early, <a href="https://kennedyjohnson.github.io/metro-transit-delays/" target="_blank" rel="noreferrer">from its past runs</a>.</p>
                 </div>
             )}
         </div>
@@ -558,7 +536,6 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
 
         const times = document.createElement("span");
         times.className = "stop-popup-times";
-        const destination = Destination.get();
         departures.slice(0, 5).forEach((d, i) => {
             const time = document.createElement("span");
             // Old times show as clock times, since a countdown would claim they're live
@@ -568,15 +545,6 @@ function stopPopup(stop: StopView, colors: Record<string, string>, toggleRoute: 
             time.dataset.departureTime = String(d.time);
             time.dataset.live = d.actual ? "1" : "0";
             time.className = (i === 0 ? "next" : "") + (!stop.stale && d.actual ? " live" : "") + (stop.stale ? " stale" : "");
-            // With a destination set, say when this bus gets there
-            if (destination && !stop.stale) ArriveBy.arrival(stop.id, d.routeId, d.time, destination).then(eta => {
-                if (!eta) return;
-                const arrival = document.createElement("span");
-                arrival.className = "stop-popup-eta";
-                arrival.textContent = " arrive " + clockText(eta.arrival);
-                arrival.title = "Arrives at " + destination.name + " at " + clockText(eta.arrival);
-                time.appendChild(arrival);
-            }).catch(() => {});
             times.appendChild(time);
         });
         row.appendChild(times);

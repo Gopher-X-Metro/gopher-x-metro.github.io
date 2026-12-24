@@ -14,22 +14,30 @@ function loadDismissed() : Set<string> {
  */
 export default function AlertBanner() {
     const [alerts, setAlerts] = useState<Live.Alert[]>([]);
+    const [routes, setRoutes] = useState<Set<string>>(() => RouteURL.getRoutes());
     const [dismissed, setDismissed] = useState<Set<string>>(loadDismissed);
     const [expanded, setExpanded] = useState(false);
 
     useEffect(() => {
+        let cancelled = false;
+        let latest = 0;
         const refresh = async () => {
-            const routes = RouteURL.getRoutes();
-            const [metro, campus] = await Promise.all([Live.getAlerts(routes), Live.getCampusNotices(routes)]);
-            setAlerts([...campus, ...metro]);
+            const current = RouteURL.getRoutes();
+            const request = ++latest;
+            if (!cancelled) setRoutes(current);
+            const [metro, campus] = await Promise.all([Live.getAlerts(current), Live.getCampusNotices(current)]);
+            // Ignore an answer for a route selection the rider has already changed
+            if (!cancelled && request === latest) setAlerts([...campus, ...metro]);
         };
         refresh();
-        // Picks up route changes and new alerts
+        // Hide alerts as soon as their route is unselected, and pick up new ones
+        const unwatch = RouteURL.addListener(refresh);
         const interval = setInterval(refresh, 10000);
-        return () => clearInterval(interval);
+        return () => { cancelled = true; unwatch(); clearInterval(interval); };
     }, [])
 
-    const visible = alerts.filter(alert => !dismissed.has(alert.id));
+    const visible = alerts.filter(alert => !dismissed.has(alert.id)
+        && alert.routes.some(route => routes.has(route)));
     if (visible.length === 0) return null;
 
     const dismissAll = () => {

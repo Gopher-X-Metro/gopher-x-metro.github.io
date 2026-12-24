@@ -5,7 +5,7 @@ Live map of UMN campus buses (Peak Transit) + Metro Transit buses/light rail. Re
 ## Commands
 - Setup: `cd ~/Documents/Github/gopher-x-metro.github.io && npm ci` (Node 22).
 - Local data (gitignored `public/gtfs/`; needed for the map). If missing: `cd ~/Documents/Github/gopher-x-metro.github.io && curl -sSfL -o gtfs.zip https://svc.metrotransit.org/mtgtfs/gtfs.zip && unzip -q -o gtfs.zip calendar.txt calendar_dates.txt routes.txt trips.txt shapes.txt stops.txt stop_times.txt -d gtfs && node scripts/build-gtfs.mjs gtfs`
-- Checks (also CI): `cd ~/Documents/Github/gopher-x-metro.github.io && bash scripts/check.sh` — `npx tsc --noEmit`, `npm run test-itinerary` and `npm run build`; CI downloads Metro Transit GTFS first. `npm run knip` finds dead code.
+- Checks (also CI): `cd ~/Documents/Github/gopher-x-metro.github.io && bash scripts/check.sh` — `npx tsc --noEmit` and `npm run build`; CI downloads Metro Transit GTFS first. `npm run knip` finds dead code.
 - Run: `npm start` (Vite; port from `.env.local` `PORT`, default 3000). Visual check: `mobile-check http://localhost:3000`, and look at the Map, Schedule and Alerts pages.
 - Deploy: push to main = deploy (`.github/workflows/deploy.yml`; also Mondays 10:00 UTC to pick up GTFS changes).
 
@@ -18,7 +18,6 @@ Live map of UMN campus buses (Peak Transit) + Metro Transit buses/light rail. Re
 
 ## Edit together
 - `public/sw.js`: bump `VERSION` when cached app-shell files change (shell cache-first; `gtfs/` + `data/` network-first; live APIs and tiles never cached).
-- `src/backend/Itinerary.mjs` (plain JS so Node can test it) and its types in `src/backend/Itinerary.d.mts`.
 - `scripts/build-gtfs.mjs` writes `schedules/index.json`; `Schedule.getTimetable` reads it to skip routes with no timetable (`126`, `FOOTBALL`).
 - `src/backend/Delays.ts` `featureRow()` / `TreeModel` mirror `docs/features.js` / `docs/model.js` in `~/Documents/Github/metro-transit-delays`; that repo owns the model and the JSON format `Predictions.ts` reads.
 
