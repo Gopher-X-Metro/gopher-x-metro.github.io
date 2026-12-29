@@ -74,7 +74,10 @@ namespace Delays {
     let models: Promise<{ median: TreeModel, late: TreeModel, early: TreeModel } | null> | undefined;
     function loadModels() {
         models ??= Promise.all(["median", "late", "early"].map(k => json(`model_${k}.json`)))
-            .then(([m, l, e]) => m && l && e ? { median: new TreeModel(m), late: new TreeModel(l), early: new TreeModel(e) } : null)
+            .then(([m, l, e]) => {
+                if (!m || !l || !e) throw new Error("model file missing");
+                return { median: new TreeModel(m), late: new TreeModel(l), early: new TreeModel(e) };
+            })
             .catch((e) => {
                 console.warn("Delay model unavailable:", e);
                 models = undefined; // retry on a later estimate after a bad/truncated response
